@@ -1,4 +1,3 @@
-===== FILE: call-guide-lmi.md =====
 LMI Call Guide — how an LMI associate sets up a first meeting by phone (from the LMI "Setting up sales meetings" training deck)
 
 Purpose of the call: to get a meeting. NOT to sell on the phone. Personal credibility and trust are the associate's biggest assets. Start with positive expectancy; be confident of the LMI process, it works and has worked.
