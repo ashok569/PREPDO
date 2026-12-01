@@ -1,4 +1,3 @@
-===== FILE: presales-generate-background.js =====
 // PREPDO — presales-generate-background.js
 // BUILD 48 | 2026-12-01 (ships in the Build 94 package): THE PLAN IS RESTRUCTURED. (1) Strategy is generated FIRST; the other sections are then
 // written from it, so they can no longer contradict or repeat it. (2) Every question the strategy suggests is listed in a structured set and
