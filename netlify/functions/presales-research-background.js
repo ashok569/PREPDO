@@ -1,5 +1,9 @@
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 94 (1 Dec 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94.1 (1 Dec 2026). Newest entry first below.
+// BUILD 94.1 | 2026-12-01: (1) CLAUSE-LEVEL INTERPRETATION STRIPPER: a trailing clause that only interprets a fact (', indicating a focus on ...',
+// ', which suggests ...') is removed when it holds no figure; the stripper used to work on whole sentences only. (2) The consistency check now also
+// flags (e) a filing date that does not fit the financial figures quoted (for example accounts last filed for March 2022 beside FY2025 revenue)
+// and (f) a headcount that does not match the team counts listed.
 // BUILD 94 | 2026-12-01: NARRATION AND FILLER. (1) A bullets-and-headings whitelist (dropNarration, run inside cleanTopicText): once a topic holds two
 // or more bullets, a line of prose is kept only when it directly continues the bullet above it; prose before the first bullet, prose in its own
 // paragraph, and any line that opens like narration ('Now let me...', 'Based on...', 'Unfortunately...') are dropped. This replaces guessing the next
@@ -262,8 +266,14 @@ const NOTHING_RE = /nothing specific found on this topic/i;
 const ASKING_RE = /(could you please provide|you haven'?t provided|please provide (the|their|a)|i need (to identify|more information|the (name|contact)))/i;
 // BUILD 93.2: sentences that only interpret a fact (not a fact themselves) are removed; the sourced fact in front of them stays.
 const INTERP_RE = /\b(indicat\w*|suggest\w*|signal\w*|impl(?:y|ies|ied)|systemic|critical (?:operational|failure)|potential (?:for|revenue)|may (?:indicate|flag|point|suggest)|could (?:indicate|signal|suggest)|likely|competitive differentiator|exposure|friction|complexity|dilution|trajectory|milestone|raises? (?:the )?question|execution problems?|quality[- ]control issue)\b/i;
+// BUILD 94.1: trailing interpretation clauses, e.g. ', indicating a focus on Reliability-Centered Maintenance'. Removed only when the clause holds no digit.
+const INTERP_CLAUSE_RE = /,\s*(?:indicating|suggesting|signall?ing|implying|reflecting|highlighting|demonstrating|pointing to|underscoring|showing (?:a|an|the) (?:focus|commitment|strong|growing|clear)|which (?:indicates|suggests|signals|implies|reflects|highlights|demonstrates|points to|shows (?:a|an|the) (?:focus|commitment|strong|growing|clear)))\b[^.;\n(]*?(?=\s*(?:\(|[.;]|$))/gi;
+function stripInterpClauses(line) {
+  return String(line).replace(INTERP_CLAUSE_RE, (m) => (/\d/.test(m) ? m : '')).replace(/\s+([.;])/g, '$1');
+}
 function stripInterpretation(line) {
   if (!/\S/.test(line)) return line;
+  line = stripInterpClauses(line);
   const m = line.match(/^(\s*(?:[•\-*]\s+|\d+[.)]\s+)?)([\s\S]*)$/);
   const lead = m[1]; const body = m[2];
   const parts = body.split(/(?<=[.!?])\s+(?=[A-Z])/);
@@ -733,7 +743,7 @@ async function checkConsistency(factsText) {
     if (body.length < 400) return { text: '' };
     const res = await callClaude({
       model: 'claude-haiku-4-5-20251001',
-      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears. If you find nothing doubtful, reply with only: NONE`,
+      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears. If you find nothing doubtful, reply with only: NONE`,
       messages: [{ role: 'user', content: body }],
       max_tokens: 600
     });
