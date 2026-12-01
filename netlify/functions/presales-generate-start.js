@@ -1,4 +1,3 @@
-===== FILE: presales-generate-start.js =====
 // PREPDO — presales-generate-start.js
 // BUILD 94 | 2026-12-01 (ships in the Build 94 package): passes the new replace_previous choice (true = replace the old plan, false = add below it)
 // through to the background function. Nothing else changes.
