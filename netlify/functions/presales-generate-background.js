@@ -1,4 +1,15 @@
+===== FILE: presales-generate-background.js =====
 // PREPDO — presales-generate-background.js
+// BUILD 48 | 2026-12-01 (ships in the Build 94 package): THE PLAN IS RESTRUCTURED. (1) Strategy is generated FIRST; the other sections are then
+// written from it, so they can no longer contradict or repeat it. (2) Every question the strategy suggests is listed in a structured set and
+// handed to the SPIN call; each such question appears in the SPIN section tagged '(from Strategy: <heading>)'. A code check adds any the AI
+// left out, so none is lost. (3) The Summary tab is now a one-page MEETING BRIEF of bullets, including outcomes to aim for (minimum, target,
+// stretch, and what to do if it goes cold). Key Things are one-liners. (4) The research facts move to an appendix at the end of the Detailed tab,
+// so the action comes first. (5) NEW last section of the SPIN tab: 'In case you are yet to reach out, a good opening line would be...', a
+// calling script for getting the meeting (call-guide-lmi.md for LMI sellers; the seller's own company profile for others). (6) A numbers check:
+// business figures in the plan that are not in the facts are listed under Points to Ponder, to confirm before quoting. (7) Mentions of the
+// internal rules ('per the grounding rules') are removed from the output. (8) On a re-run the user can choose to replace the old plan (default)
+// or add the new one below it; naming a new contact still always adds below.
 // BUILD 47 | 2026-11-28 (ships in the Build 93.2 package): GROUNDING RULES. The second Bloom plan turned research labels into facts ('systemic
 // cleanliness failures' from four undated reviews), put a single anonymous review to the prospect as established fact in the questions, and added
 // claims the research never made ('a first profit', '200+ properties', 'a 3-5 year performance covenant', a legal exposure under an Act). One
@@ -168,6 +179,19 @@ try {
   SPIN_CONTEXT_LOAD_ERROR = err.message;
 }
 
+const GUIDE_CANDIDATE_PATHS = [
+  path.join(__dirname, 'call-guide-lmi.md'),
+  path.join(__dirname, 'netlify', 'functions', 'call-guide-lmi.md'),
+  path.join(process.cwd(), 'netlify', 'functions', 'call-guide-lmi.md'),
+  '/var/task/call-guide-lmi.md',
+  '/var/task/netlify/functions/call-guide-lmi.md'
+];
+let CALL_GUIDE_LMI = '';
+try {
+  const foundPath = GUIDE_CANDIDATE_PATHS.find((p) => fs.existsSync(p));
+  if (foundPath) CALL_GUIDE_LMI = fs.readFileSync(foundPath, 'utf8');
+} catch (err) { /* the script then uses the general call structure only */ }
+
 function parseMarkers(text, markers) {
   const result = {};
   const pattern = new RegExp(
@@ -209,13 +233,13 @@ ${confirmed_facts}
 ${GROUNDING_RULES}`;
 }
 
-async function generateFacts(prospect, confirmed_facts) {
+async function generateFacts(prospect, confirmed_facts, strategyText) {
   try {
-    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}
+    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}
 
 ---
 
-Produce two sections for a presales prep report. (The confirmed facts themselves are NOT to be restated: they are placed into the report exactly as written, separately.) Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Produce two sections for a presales prep report. (The confirmed facts themselves are NOT to be restated: they are placed into the report exactly as written, separately.) Keep each section to short bullets (a line starting with "- "), at most 6 bullets each, and do not repeat points the strategy already makes. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### LIKELY_DYNAMICS
 (begin with the plain line: Inference, not confirmed fact. Then reasonable inference about organizational dynamics from company size/industry/situation — label as inference, not fact; stay at the company/role level, do not speculate about the named individual contact's personality. If the facts include a "Check these" list of possible inconsistencies, do not build inferences on the doubtful items)
@@ -249,13 +273,89 @@ function verbatimFacts(t) {
     .trim();
 }
 
+// BUILD 48: helpers -----------------------------------------------------------------------------------------------------------------
+const CAT_TO_KEY = { S: 'SITUATIONAL_QUESTIONS', P: 'PROBLEM_QUESTIONS', I: 'IMPLICATION_QUESTIONS', N: 'NEED_PAYOFF_QUESTIONS', C: 'CLOSING_QUESTIONS' };
+
+// Reads the strategy's structured question list: lines like "P | question | sub-heading".
+function parseStrategyQuestions(text) {
+  const out = [];
+  String(text || '').split('\n').forEach((ln) => {
+    const m = ln.replace(/^\s*[-•*]\s*/, '').match(/^\s*([SPINC])\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$/i);
+    if (m) out.push({ cat: m[1].toUpperCase(), q: m[2].replace(/^["'“]|["'”]$/g, '').trim(), heading: m[3].replace(/^#+\s*/, '').trim() });
+  });
+  return out;
+}
+
+function normQ(t) { return String(t || '').toLowerCase().replace(/\(from strategy:[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+// Guarantees the back-link: every strategy question is in the SPIN lists, tagged '(from Strategy: heading)'.
+function ensureStrategyQuestions(spinSections, qs) {
+  const out = Object.assign({}, spinSections);
+  (qs || []).forEach((item) => {
+    const key = CAT_TO_KEY[item.cat];
+    if (!key) return;
+    const tag = ' (from Strategy: ' + item.heading + ')';
+    const probe = normQ(item.q).slice(0, 45);
+    if (!probe) return;
+    let found = false;
+    const lines = String(out[key] || '').split('\n').map((ln) => {
+      if (normQ(ln).indexOf(probe) !== -1) {
+        found = true;
+        return /\(from strategy:/i.test(ln) ? ln : ln.replace(/\s+$/, '') + tag;
+      }
+      return ln;
+    });
+    out[key] = lines.join('\n');
+    if (!found) {
+      const base = (out[key] && !/\(not generated\)/.test(out[key])) ? out[key].replace(/\s+$/, '') + '\n' : '';
+      out[key] = base + '- ' + item.q + tag;
+    }
+  });
+  return out;
+}
+
+// The plan must never mention its own internal rules.
+function stripRuleMentions(text) {
+  let t = String(text || '');
+  t = t.replace(/\s*\((?:[^()]*\b(?:grounding rules?|per the rules|the rules above|my instructions|the instructions)\b[^()]*)\)/gi, '');
+  t = t.split('\n').map((ln) => {
+    if (!/\b(grounding rules?|per the (?:grounding )?rules|according to the (?:grounding )?rules|as the rules (?:say|require)|my instructions)\b/i.test(ln)) return ln;
+    const parts = ln.split(/(?<=[.!?])\s+/);
+    const kept = parts.filter((x) => !/\b(grounding rules?|per the (?:grounding )?rules|according to the (?:grounding )?rules|as the rules (?:say|require)|my instructions)\b/i.test(x));
+    return kept.join(' ');
+  }).join('\n');
+  return t.replace(/\n{3,}/g, '\n\n');
+}
+
+// Business-size figures (money, percentages, counts of properties/rooms/people...) that appear in the plan but not in the facts.
+const BIZ_NUM_RE = /(?:(?:₹|Rs\.?|INR|USD|US\$|\$)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:Cr|crore|lakh|million|billion|bn|mn|k))?|\d[\d,]*(?:\.\d+)?\s?(?:%|\+|Cr\b|crore|lakh|million|billion|bn\b|mn\b)|\d[\d,]*\+?\s(?:properties|rooms|keys|hotels|locations|branches|employees|staff|people|outlets|stores|clients|customers|plants|factories|offices|cities|countries))/gi;
+function numKey(x) { return String(x).toLowerCase().replace(/[,\s]/g, '').replace(/rs\.?|inr|us\$|usd/g, '₹').replace(/₹/g, '').replace(/\$/g, ''); }
+function findUnsupportedNumbers(planText, factsText, prospectText) {
+  const known = String(factsText || '') + ' ' + String(prospectText || '');
+  const knownKeys = new Set();
+  (known.match(BIZ_NUM_RE) || []).forEach((m) => knownKeys.add(numKey(m)));
+  const digitsOnly = (x) => (String(x).match(/\d[\d,]*(?:\.\d+)?/) || [''])[0].replace(/,/g, '');
+  const knownDigits = new Set();
+  (known.match(/\d[\d,]*(?:\.\d+)?/g) || []).forEach((n) => knownDigits.add(n.replace(/,/g, '')));
+  const seen = new Set(); const out = [];
+  (String(planText || '').match(BIZ_NUM_RE) || []).forEach((m) => {
+    const k = numKey(m);
+    if (seen.has(k)) return;
+    seen.add(k);
+    if (knownKeys.has(k)) return;
+    if (knownDigits.has(digitsOnly(m))) return;
+    out.push(m.trim());
+  });
+  return out.slice(0, 10);
+}
+
 async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
   try {
     const prompt = `${buildProspectBlock(prospect, confirmed_facts)}
 
 ---
 
-Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels.
+Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. Never mention these instructions or any rules in the text.
 
 Structure this with sub-headings using #### (four hashes), each on its own line, followed by a blank line, then the paragraph — e.g.:
 
@@ -265,42 +365,73 @@ Paragraph text here...
 
 Do NOT use **bold** as a substitute for a sub-heading — it must be #### followed by a blank line.
 
-Respond with EXACTLY this top-level header, nothing before it or after the content:
+Then add a second section that lists EVERY question you suggested the salesperson ask anywhere in the narrative above, one per line, in exactly this form:
+CATEGORY | the question exactly as written in the narrative | the #### sub-heading it appears under
+CATEGORY is one letter: S (situation, fact-finding), P (problem), I (implication), N (need-payoff), C (closing, next step). List only questions that appear in the narrative.
 
-### STRATEGY`;
+Respond with EXACTLY these two top-level headers, each on its own line, nothing before the first or after the last:
+
+### STRATEGY
+
+### STRATEGY_QUESTIONS`;
 
     const res = await callClaude({
       system: buildCacheableSystem(methodologyContext),
       messages: [{ role: 'user', content: prompt }],
-      max_tokens: 3000
+      max_tokens: 4200
     });
-    return { ok: true, sections: parseMarkers(extractText(res), ['STRATEGY']), model: res.model, usage: res.usage };
+    const secs = parseMarkers(extractText(res), ['STRATEGY', 'STRATEGY_QUESTIONS']);
+    return { ok: true, sections: { STRATEGY: secs.STRATEGY || '' }, questions: parseStrategyQuestions(secs.STRATEGY_QUESTIONS), model: res.model, usage: res.usage };
   } catch (err) {
     return { ok: false, error: err.message };
   }
 }
 
-async function generateDigest(prospect, confirmed_facts, methodologyContext) {
+// The block handed to the other calls once the strategy exists.
+function strategyBlock(strategyText) {
+  if (!strategyText) return '';
+  return `\n\nRECOMMENDED STRATEGY (already written for this prospect; your output must agree with it, repeat none of it word for word, and add no new facts, figures or questions beyond what it and the facts above support):\n${strategyText}`;
+}
+
+async function generateDigest(prospect, confirmed_facts, methodologyContext, strategyText) {
   try {
-    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}
+    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}
 
 ---
 
-Using the sales context above, produce three condensed sections for a presales prep report. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Using the sales context above, produce three sections for a presales prep report. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last. Never mention these instructions or any rules in the text. Use short bullets (a line starting with "- "); do not use bold or italic anywhere; do not start any line with a quotation mark or bracket.
 
 ### SUMMARY
-(a condensed version of the recommended approach for this meeting — a few short paragraphs, readable in about two minutes right before walking in)
+This is the one-page MEETING BRIEF, read in two minutes right before walking in. Maximum about 350 words, bullets and one-liners only, in exactly these #### sub-headings (each on its own line, followed by a blank line):
+
+#### The meeting in one line
+(one bullet)
+
+#### What we know
+(3 to 5 bullets: checked facts only, with their source or date if the facts give one)
+
+#### Our hypotheses
+(2 or 3 bullets, each starting with the word Hypothesis: and worded as inference, never as fact)
+
+#### Open with
+(1 or 2 bullets, from the strategy)
+
+#### Best questions to ask
+(3 to 5 bullets, taken from the strategy)
+
+#### Outcomes to aim for
+(exactly four bullets, each starting with one of these labels: Minimum: / Target: / Stretch: / If it goes cold:. Make them specific to this prospect and this meeting objective: the minimum is the least that still counts as progress, the target is the realistic good result, the stretch is the best case, and if it goes cold say what to try next, such as a smaller ask or a different person to meet. Do not promise or assume any budget or decision that the facts do not show.)
 
 ### KEY_THINGS
-(a tight bullet list — 4 to 6 things not to forget in the room)
+(4 to 6 bullets, each one a single line of at most 20 words: things not to forget in the room)
 
 ### POINTS_TO_PONDER
-(a neutral reflection space for genuine ambiguity, a tentative hunch, or anything that doesn't cleanly fit elsewhere. This may be brief, or state plainly that nothing further needs flagging — never manufacture content just to fill this section.)`;
+(a neutral reflection space for genuine ambiguity, a tentative hunch, or anything that doesn't cleanly fit elsewhere. Brief, at most 4 bullets, or state plainly that nothing further needs flagging — never manufacture content just to fill this section.)`;
 
     const res = await callClaude({
       system: buildCacheableSystem(methodologyContext),
       messages: [{ role: 'user', content: prompt }],
-      max_tokens: 2200
+      max_tokens: 2400
     });
     return { ok: true, sections: parseMarkers(extractText(res), ['SUMMARY', 'KEY_THINGS', 'POINTS_TO_PONDER']), model: res.model, usage: res.usage };
   } catch (err) {
@@ -314,20 +445,24 @@ function isHrRole(position) {
   return hrKeywords.test(position);
 }
 
-async function generateSpin(prospect, confirmed_facts, methodologyContext) {
+async function generateSpin(prospect, confirmed_facts, methodologyContext, strategyText, strategyQs) {
   try {
     const hrContact = isHrRole(prospect.position);
     const hrCaution = hrContact
       ? `\n\nIMPORTANT — this contact's role ("${prospect.position}") is an HR/People-function role, not a business-operations role. For Need-Payoff Questions specifically: business-revenue framing (asking what a result would be "worth" in revenue or cost-savings terms) often does not fit what HR actually owns or can answer. Frame Need-Payoff questions instead around outcomes HR genuinely owns — succession planning, high-potential development, capacity building, training ROI, leadership effectiveness, white-collar productivity — rather than forcing a business-results number where the real currency is people-development outcomes.`
       : '';
 
-    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}
+    const qList = (strategyQs || []).map((x) => `- [${x.cat}] ${x.q}  (from Strategy: ${x.heading})`).join('\n');
+    const fromStrategy = qList
+      ? `\n\nQUESTIONS ALREADY SUGGESTED IN THE STRATEGY (category letter in brackets; S = Situational, P = Problem, I = Implication, N = Need-Payoff, C = Closing):\n${qList}\n\nRULES FOR THESE: every one of them must appear in the list that fits it best, with its wording kept (change only what is needed to fit), and each must end with its tag exactly as shown, e.g. (from Strategy: Key Considerations). Then add NEW questions only where a category has fewer than 3, so that each list holds 3 to 6 questions in all. New questions carry no tag. Do not repeat a question under two categories.`
+      : '';
+    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}${fromStrategy}
 
 ---
 
 This section is a deliberate departure from narrative reasoning into a straightforward, literal question bank the salesperson can bring into the meeting — specific, tailored questions for THIS company and contact, not generic textbook examples.
 
-Produce five sections, each a short bulleted list of 3-5 specific questions, following the standard SPIN structure. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Produce five sections, each a short bulleted list of specific questions (each question a line starting with "- "), following the standard SPIN structure. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### SITUATIONAL_QUESTIONS
 (fact-finding questions to establish context — current setup, scale, process)
@@ -347,9 +482,81 @@ Produce five sections, each a short bulleted list of 3-5 specific questions, fol
     const res = await callClaude({
       system: buildCacheableSystem(methodologyContext),
       messages: [{ role: 'user', content: prompt }],
-      max_tokens: 1800
+      max_tokens: 2400
     });
     return { ok: true, sections: parseMarkers(extractText(res), ['SITUATIONAL_QUESTIONS', 'PROBLEM_QUESTIONS', 'IMPLICATION_QUESTIONS', 'NEED_PAYOFF_QUESTIONS', 'CLOSING_QUESTIONS']), model: res.model, usage: res.usage };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+// BUILD 48: the calling script for getting the meeting. Follows the LMI 'Setting up sales meetings' call flow:
+// who you are, how you know them (referral or known person), courtesy question, short who-we-are, purpose with a hook,
+// the ask, the brief answers if they want more, stalls and objections. Written as talking points, never to be read out.
+async function generateScript(prospect, confirmed_facts, methodologyContext, strategyText, member) {
+  try {
+    const isNonLmi = member && member.user_segment === 'non_lmi';
+    const hr = isHrRole(prospect.position);
+    const referrer = prospect.referred_by && String(prospect.referred_by).trim();
+    const sellerBlock = isNonLmi
+      ? (member.org_context_research
+          ? `THE SELLER'S OWN COMPANY (the ONLY source for what "we" are and do):\nCompany: ${member.selling_company_name || '(not specified)'}\n${member.org_context_research}`
+          : 'THE SELLER\'S OWN COMPANY: no profile is saved. Write the who-we-are line as a placeholder the seller fills in, [one line on who we are and what we do], and do not invent anything about the seller\'s company.')
+      : `LMI CALL GUIDE (the ONLY source for what "we" are and do, and for the call flow, hooks, brief answers and objection handling):\n${CALL_GUIDE_LMI || '(guide not loaded: use only the LMI details in the sales context above)'}`;
+    const hookType = hr
+      ? 'The contact is in an HR / people role: frame the hook around building the leadership pipeline, succession, development of high-potential people, effectiveness and a clear return on training spend (for an LMI seller use the HR hook in the guide).'
+      : 'The contact is likely an owner, CEO or business head: frame the hook around measurable results that lift the top line and bottom line, and a clear return on the investment (for an LMI seller use the owner/CEO hook in the guide).';
+    const opening = referrer
+      ? `The prospect record says this contact was referred by: ${referrer}. Use the referral opening: "I got your number from ${referrer}". Do not write a known-person version.`
+      : 'The prospect record names no referrer. Give two short alternative openings, labelled "If you already know them" (a VERY short catch-up) and "If someone introduced you" (use [name of person]).';
+
+    const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}
+
+${sellerBlock}
+
+---
+
+Write the calling script that the salesperson can use to set up the first meeting with ${prospect.prospect_name || 'this contact'} (${prospect.position || 'role unknown'}) at ${prospect.company_name}. The purpose of the call is ONLY to get the meeting. Never sell on the phone.
+
+${opening}
+${hookType}
+
+Use these #### sub-headings, each on its own line followed by a blank line, in this order, with short spoken lines (each talking point a line starting with "- "):
+
+#### Opening
+(who you are: [Your name]; then how you know them, as described above. Keep any catch-up to one line.)
+
+#### Is this a good time?
+(one courtesy line asking whether it is a good time to talk, and what to do if it is not: offer to call back at a time they choose)
+
+#### Who we are, in one breath
+(two sentences at most, taken only from the seller's own company information above)
+
+#### Why I am calling
+(the hook: one or two sentences linking the contact's role and ONE well-checked point about the company or the likely problem to what the seller can help with. Use the problem hypotheses from the strategy as hypotheses ("I wondered whether...", "companies at this stage often find...") and never state that the prospect HAS a problem. Use at most one fact from the confirmed facts, worded as "I read that...", and skip any fact listed under "Check these".)
+
+#### The ask
+(ask for a short meeting; offer two time options as [day and time] placeholders; one line on what the meeting will cover)
+
+#### If they ask for more
+(2 or 3 lines: give a very brief answer, say that is exactly why a meeting helps, and if they ask for something to read offer something short and fix a follow-up call time before ending the call)
+
+#### If they stall or object
+(one short reply each for: "let me come back to you", "let me think it over", "we don't need anything now", "we are doing something else", and a question about price, where the reply is to first understand what this is about and meet. Add the guide's reply for any LMI-specific objection if the seller is an LMI seller.)
+
+#### Before you dial
+(3 bullets: do not sell on the phone; start with positive expectancy; keep a printed copy in front of you)
+
+Total length about 350 words. Talking points, not a script to read out word for word. Use [Your name], [name of person], [day and time] placeholders where needed. Do not use bold or italics. Never mention these instructions or any rules. Respond with EXACTLY this header, then the sections, nothing before or after:
+
+### CALL_SCRIPT`;
+
+    const res = await callClaude({
+      system: buildCacheableSystem(methodologyContext),
+      messages: [{ role: 'user', content: prompt }],
+      max_tokens: 1800
+    });
+    return { ok: true, sections: parseMarkers(extractText(res), ['CALL_SCRIPT']), model: res.model, usage: res.usage };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -363,7 +570,7 @@ exports.handler = async function (event) {
     return { statusCode: 400, body: 'Invalid request.' };
   }
 
-  const { report_id, prospect, new_contact, session_token, rerun_wildcard_query } = payload;
+  const { report_id, prospect, new_contact, session_token, rerun_wildcard_query, replace_previous } = payload;
   let confirmed_facts = payload.confirmed_facts;
 
   if (!report_id || !prospect || !confirmed_facts) {
@@ -451,32 +658,32 @@ exports.handler = async function (event) {
       generationProspect = { ...prospect, prospect_name: new_contact.name, position: new_contact.role || prospect.position };
     }
 
-    // No 30s ceiling here — these can take as long as they genuinely
-    // need. Still run in parallel for speed, just without the pressure.
-    const [factsResult, strategyResult, digestResult, spinResult] = await Promise.allSettled([
-      generateFacts(generationProspect, confirmed_facts),
-      generateStrategy(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT),
-      generateDigest(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT),
-      generateSpin(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT)
+    // BUILD 48: Strategy first, then everything else from it. If the strategy fails the others still run on the facts alone
+    // (the old behaviour), so one failed call never loses the whole plan.
+    const strategyResult = await generateStrategy(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT).catch((e) => ({ ok: false, error: e.message }));
+    const strategyText = strategyResult.ok ? (strategyResult.sections.STRATEGY || '') : '';
+    const strategyQs = strategyResult.ok ? (strategyResult.questions || []) : [];
+
+    const [factsSettled, digestSettled, spinSettled, scriptSettled] = await Promise.allSettled([
+      generateFacts(generationProspect, confirmed_facts, strategyText),
+      generateDigest(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText),
+      generateSpin(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText, strategyQs),
+      generateScript(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText, member)
     ]);
 
-    const results = [factsResult, strategyResult, digestResult, spinResult].map((r) =>
-      r.status === 'fulfilled' ? r.value : { ok: false, error: r.reason?.message || 'Unknown error' }
+    // order kept as before for the rest of this function: facts, strategy, digest, spin, then script
+    const results = [factsSettled, strategyResult, digestSettled, spinSettled, scriptSettled].map((r) =>
+      r && r.status ? (r.status === 'fulfilled' ? r.value : { ok: false, error: r.reason?.message || 'Unknown error' }) : r
     );
 
-    // Log real usage for every section that actually ran, regardless of
-    // whether it succeeded or failed downstream (a failed parse after a
-    // successful, billed API call still cost real money and should be
-    // logged) — only skip logging if the call itself never returned
-    // usage data at all (e.g. it threw before Anthropic responded).
-    const sectionNames = ['facts', 'strategy', 'digest', 'spin'];
+    const sectionNames = ['facts', 'strategy', 'digest', 'spin', 'script'];
     await Promise.all(results.map((r, i) =>
       r.usage
         ? logApiUsage({ member_id: member.id, report_id, function_name: 'presales-generate-background', action: sectionNames[i], model: r.model, claudeResponse: { usage: r.usage } })
         : Promise.resolve()
     ));
 
-    if (results.every((r) => !r.ok)) {
+    if (results.slice(0, 4).every((r) => !r.ok)) {
       await supaPatch(`reports?id=eq.${report_id}`, {
         status: 'failed',
         error_message: 'Report generation failed on every section.'
@@ -486,46 +693,70 @@ exports.handler = async function (event) {
 
     const allSections = Object.assign({}, ...results.filter((r) => r.ok).map((r) => r.sections));
     const failedParts = [];
-    if (!results[0].ok) failedParts.push('Confirmed Facts / Dynamics / Assumptions');
+    if (!results[0].ok) failedParts.push('Dynamics / Assumptions');
     if (!results[1].ok) failedParts.push('Recommended Sales Strategy');
-    if (!results[2].ok) failedParts.push('Summary / Key Things / Points to Ponder');
+    if (!results[2].ok) failedParts.push('Meeting Brief / Key Things / Points to Ponder');
     if (!results[3].ok) failedParts.push('SPIN Questions');
+    if (!results[4].ok) failedParts.push('Calling script');
 
+    // Back-link: every strategy question appears in the SPIN lists, tagged (from Strategy: ...).
+    let spinSections = {};
+    if (results[3].ok) {
+      spinSections = ensureStrategyQuestions(results[3].sections, strategyQs);
+    } else if (strategyQs.length) {
+      spinSections = ensureStrategyQuestions({}, strategyQs); // the strategy's own questions still reach the SPIN tab
+    }
+    const haveSpin = results[3].ok || strategyQs.length > 0;
+
+    // Clean-up applied to every written section: no mention of internal rules.
+    const clean = (t) => stripRuleMentions(t);
+
+    const factsAppendix = allSections.CONFIRMED_FACTS || verbatimFacts(confirmed_facts) || '(not generated)';
     const detailed = [
-      '## Confirmed Facts', allSections.CONFIRMED_FACTS || verbatimFacts(confirmed_facts) || '(not generated)',
-      '', '## Likely Organizational Dynamics', allSections.LIKELY_DYNAMICS || '(not generated)',
-      '', '## Assumptions to Validate', allSections.ASSUMPTIONS || '(not generated)',
-      '', '## Recommended Sales Strategy', allSections.STRATEGY || '(not generated)'
+      '## Recommended Sales Strategy', clean(allSections.STRATEGY) || '(not generated)',
+      '', '## Likely Organizational Dynamics', clean(allSections.LIKELY_DYNAMICS) || '(not generated)',
+      '', '## Assumptions to Validate', clean(allSections.ASSUMPTIONS) || '(not generated)',
+      '', '## Appendix — Research Facts (the confirmed facts this plan is built on)', factsAppendix
     ].join('\n');
 
-    let ponder = allSections.POINTS_TO_PONDER || '';
-    if (ponder && !/nothing further to flag/i.test(ponder)) {
-      ponder += '\n\n*The above might matter, might not matter — you judge.*';
+    const briefText = clean(allSections.SUMMARY || '');
+    const keyThings = clean(allSections.KEY_THINGS || '');
+
+    const spinIntro = 'These could be possible question types to draw on for this meeting — not a script, a menu to pick from. A question tagged "(from Strategy: ...)" is one the Recommended Sales Strategy also suggests, under that sub-heading.\n\n';
+    let spin = haveSpin ? [
+      spinIntro,
+      '### Situational Questions', clean(spinSections.SITUATIONAL_QUESTIONS) || '(not generated)',
+      '', '### Problem Questions', clean(spinSections.PROBLEM_QUESTIONS) || '(not generated)',
+      '', '### Implication Questions', clean(spinSections.IMPLICATION_QUESTIONS) || '(not generated)',
+      '', '### Need-Payoff Questions', clean(spinSections.NEED_PAYOFF_QUESTIONS) || '(not generated)',
+      '', '### Closing Questions', clean(spinSections.CLOSING_QUESTIONS) || '(not generated)'
+    ].join('\n') : '';
+    // The calling script is the LAST thing in the report.
+    if (results[4].ok && allSections.CALL_SCRIPT) {
+      spin += (spin ? '\n\n' : '') + '## In case you are yet to reach out, a good opening line would be...\n\n' + clean(allSections.CALL_SCRIPT);
+    }
+
+    // Numbers check: business figures in the plan that the facts do not contain.
+    const planAll = [detailed.slice(0, detailed.indexOf('## Appendix')), briefText, keyThings, spin].join('\n');
+    const prospectText = [generationProspect.company_name, generationProspect.notes, generationProspect.meeting_objective, generationProspect.referred_by].join(' ');
+    const odd = findUnsupportedNumbers(planAll, confirmed_facts, prospectText);
+
+    let ponder = clean(allSections.POINTS_TO_PONDER || '');
+    if (ponder && !/nothing further/i.test(ponder)) {
+      ponder += '\n\nThe above might matter, might not matter — you judge.';
+    }
+    if (odd.length) {
+      ponder += (ponder ? '\n\n' : '') + 'Numbers to check before you quote them: the plan contains these figures, and they do not appear in the research facts: ' + odd.join('; ') + '. Some may be the AI\'s own calculations or examples. Confirm each before using it with the prospect.';
     }
     if (failedParts.length > 0) {
-      ponder += (ponder ? '\n\n' : '') + `*(Note: generation of ${failedParts.join(', ')} didn't complete — you may want to rerun.)*`;
+      ponder += (ponder ? '\n\n' : '') + `(Note: generation of ${failedParts.join(', ')} didn't complete — you may want to rerun.)`;
     }
 
-    const spinIntro = 'These could be possible question types to draw on for this meeting — not a script, a menu to pick from.\n\n';
-    const spin = results[3].ok ? [
-      spinIntro,
-      '### Situational Questions', allSections.SITUATIONAL_QUESTIONS || '(not generated)',
-      '', '### Problem Questions', allSections.PROBLEM_QUESTIONS || '(not generated)',
-      '', '### Implication Questions', allSections.IMPLICATION_QUESTIONS || '(not generated)',
-      '', '### Need-Payoff Questions', allSections.NEED_PAYOFF_QUESTIONS || '(not generated)',
-      '', '### Closing Questions', allSections.CLOSING_QUESTIONS || '(not generated)'
-    ].join('\n') : '';
-
-    // BUILD 19: perspective-shift combine — old content first, new
-    // content appended below with a clear marker, never overwritten.
-    // Applied independently to each field, so a field the new
-    // generation didn't touch (e.g. SPIN, if that call failed) still
-    // shows the old content rather than going blank.
-    //
-    // BUILD 44: the marker now varies — a perspective-shift marker when a
-    // new contact was named, a plainer "new information" marker otherwise.
+    // BUILD 44 / 48: a previous complete report is added to when the user chooses so (or names a new contact). The default on a re-run is
+    // now REPLACE: the facts box already carries everything from the old research, so the new plan is complete by itself.
+    const keepOld = !!previousReport && ((new_contact && new_contact.name) || replace_previous === false);
     function appendPerspective(oldContent, newContent) {
-      if (!previousReport) return newContent; // first-ever generation for this prospect — nothing to append to
+      if (!keepOld) return newContent;
       const marker = (new_contact && new_contact.name)
         ? `\n\n---\n\n## Updated Perspective — Meeting with ${new_contact.name}${new_contact.role ? ', ' + new_contact.role : ''} (Generated ${new Date().toLocaleDateString()})\n\n`
         : `\n\n---\n\n## Updated — New Information Added (Generated ${new Date().toLocaleDateString()})\n\n`;
@@ -533,14 +764,9 @@ exports.handler = async function (event) {
     }
 
     const finalDetailed = appendPerspective(previousReport?.ai_output_detailed, detailed);
-    const finalSummary = appendPerspective(previousReport?.ai_output_summary, allSections.SUMMARY || '');
-    const finalExtra = appendPerspective(previousReport?.ai_output_extra, allSections.KEY_THINGS || '');
+    const finalSummary = appendPerspective(previousReport?.ai_output_summary, briefText);
+    const finalExtra = appendPerspective(previousReport?.ai_output_extra, keyThings);
     const finalSpin = appendPerspective(previousReport?.ai_output_spin, spin);
-    // Points to Ponder deliberately NOT appended the same way — each
-    // generation's ponder note is about THAT specific analysis, and
-    // concatenating old+new ponder notes would read as confusing,
-    // unattributed noise rather than useful signal. Always just the
-    // fresh one.
 
     await supaPatch(`reports?id=eq.${report_id}`, {
       ai_output_detailed: finalDetailed,
