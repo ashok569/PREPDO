@@ -1,4 +1,3 @@
-===== FILE: presales-research-background.js =====
 // PREPDO — presales-research-background.js
 // CURRENT VERSION: BUILD 94 (1 Dec 2026). Newest entry first below.
 // BUILD 94 | 2026-12-01: NARRATION AND FILLER. (1) A bullets-and-headings whitelist (dropNarration, run inside cleanTopicText): once a topic holds two
