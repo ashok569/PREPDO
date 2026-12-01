@@ -1,4 +1,3 @@
-===== FILE: delete-report.js =====
 // PREPDO — delete-report.js
 // BUILD 94 | 2026-12-01: REWRITTEN so that a report that is still running (status 'pending') or failed can ALWAYS be deleted,
 // even when it is the newest report of its kind. The old file refused with 'This is the most recent report of its type...', which left
