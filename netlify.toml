@@ -1,3 +1,4 @@
+===== FILE: netlify.toml =====
 [build]
   publish = "."
   functions = "netlify/functions"
@@ -15,11 +16,13 @@
 # different function name.
 # BUILD 30: LMI/Non-LMI segmentation — every function below now also
 # needs spin-context.md included, same rule, added proactively.
+# BUILD 94: presales-generate-background also reads call-guide-lmi.md (the LMI calling guide used for the
+# calling script at the end of the plan), so it is listed here too.
 [functions."presales-generate"]
   included_files = ["netlify/functions/lmi-context.md", "netlify/functions/spin-context.md"]
 
 [functions."presales-generate-background"]
-  included_files = ["netlify/functions/lmi-context.md", "netlify/functions/spin-context.md"]
+  included_files = ["netlify/functions/lmi-context.md", "netlify/functions/spin-context.md", "netlify/functions/call-guide-lmi.md"]
 
 # BUILD 21: Meeting Analysis's background function also reads
 # lmi-context.md at runtime — same rule applies, remembered proactively
