@@ -1,5 +1,11 @@
+===== FILE: presales-research-background.js =====
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 93.2 (28 Nov 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94 (1 Dec 2026). Newest entry first below.
+// BUILD 94 | 2026-12-01: NARRATION AND FILLER. (1) A bullets-and-headings whitelist (dropNarration, run inside cleanTopicText): once a topic holds two
+// or more bullets, a line of prose is kept only when it directly continues the bullet above it; prose before the first bullet, prose in its own
+// paragraph, and any line that opens like narration ('Now let me...', 'Based on...', 'Unfortunately...') are dropped. This replaces guessing the next
+// narration phrase. (2) Three new evidence rules: 14 (a named customer, client or partner only with a date and a source), 15 (report only your own
+// topic, so a review is not repeated in the catch-all), 16 (headings and bullets only, no sentence about what you are doing).
 // BUILD 93.2 | 2026-11-28: FIXES FROM THE SECOND BLOOM RUN (read in the PDF). (1) A bullet marker standing alone on a line is joined to the
 // text on the next line, and bold marks are removed from research text: lines that began with bold text lost it in the PDF (the CEO's name,
 // the 'Kedaara' heading, the CIN label). Headings inside a topic become a plain 'Label:' line. (2) Lines that were wrapped in italics
@@ -225,7 +231,10 @@ const EVIDENCE_RULES = `EVIDENCE RULES (apply to every fact you report):
 10. NO INTERPRETATION. After a fact and its source, stop. Do not add a sentence saying what it indicates, suggests, signals or means, and do not add a label such as 'systemic', 'critical' or 'a quality issue'. The salesperson draws the conclusions.
 11. REVIEWS AND COMPLAINTS: report each as one review, with the platform, the property and the date (or 'undated, single review'). Never describe a few reviews as a pattern, a trend or 'systemic'.
 12. Write '(from the company's own website)' only for something that appears in the VERIFIED FROM THE COMPANY'S OWN WEBSITE block. Anything else carries its real source.
-13. If an exact figure is not available, leave the item out. Do not write ranges, 'exact figure proprietary', 'behind paywall' or similar filler.`;
+13. If an exact figure is not available, leave the item out. Do not write ranges, 'exact figure proprietary', 'behind paywall' or similar filler.
+14. NAMED CUSTOMERS, CLIENTS AND PARTNERS: report one only with a date and a source naming that relationship. A client or partner mentioned with no date and no source is left out.
+15. Report only what belongs to YOUR topic. Do not repeat items that obviously belong to another area (a review belongs to the reviews topic only).
+16. Reply with the headings and bullets only. No sentence about what you are doing or about to search for, no introduction and no closing remarks.`;
 
 
 function parseWebsites(company_website) {
@@ -275,10 +284,31 @@ function stripInterpretation(line) {
   }
   return lead + kept.join(' ');
 }
+// BUILD 94: bullets-and-headings whitelist. The model sometimes narrates ('Now let me search...', 'Based on multiple sources, here are...').
+// Listing narration phrases always misses the next wording, so the structure is used instead: once a topic holds two or more bullets,
+// a line of prose is kept only when it directly continues the bullet above it (a bullet split by citation markup). Prose before the first
+// bullet, prose in its own paragraph, and any line that opens like narration are dropped.
+const NARR_START_RE = /^\s*(now|next|first|then|let me|let's|i('ll| will| need| should| am| have| found| can| could| now)|based on|here (are|is)|looking at|searching|unfortunately|given (that|the)|after (searching|reviewing|conducting)|this (search|research)|the search (results|returned|did)|to (investigate|find|verify|answer)|i was)\b/i;
+function dropNarration(t) {
+  const lines = String(t || '').split('\n');
+  const isBullet = (l) => /^\s*([•\-*]|\d+[.)])\s+\S/.test(l);
+  if (lines.filter(isBullet).length < 2) return String(t || '');
+  const out = []; let prevBlank = true; let prevKept = false;
+  for (const ln of lines) {
+    if (!ln.trim()) { out.push(''); prevBlank = true; prevKept = false; continue; }
+    if (isBullet(ln) || /^\s*#{1,6}\s/.test(ln) || /^\s*\|/.test(ln) || /^\s*-{3,}\s*[•\-*]/.test(ln)) { out.push(ln); prevBlank = false; prevKept = true; continue; }
+    const words = ln.trim().split(/\s+/).length;
+    if (/^[^.!?]{1,80}:\s*$/.test(ln.trim()) && words <= 9 && !NARR_START_RE.test(ln)) { out.push(ln); prevBlank = false; prevKept = true; continue; } // a short 'Label:' line
+    if (!prevBlank && prevKept && !NARR_START_RE.test(ln)) { out.push(ln); continue; } // continuation of the bullet above
+    prevBlank = true; prevKept = false; // dropped narration
+  }
+  return out.join('\n');
+}
 function cleanTopicText(t) {
   // Drop the model's narration lines ("I'll search for ...", "Based on my search, here are...") that sit before the facts.
   let out = String(t || '').split('\n').filter((ln) => !/^\s*(I'll|I will|Let me)\s+(search|look|find|check|research)/i.test(ln) && !/^\s*(Based on (my|the) (search|research|verified)|Here (are|is) (the|my) (key |confirmed )?(findings|facts|results|information))\b/i.test(ln) && !/^\s*-{3,}\s*$/.test(ln)).join('\n');
   out = out.replace(/^(\s*)-{3,}\s*(?=[•\-*])/gm, '$1');
+  out = dropNarration(out);
   // BUILD 93.2: bold marks removed (a line starting with bold text lost it in the PDF); headings inside a topic become plain 'Label:' lines.
   out = out.replace(/\*\*/g, '').replace(/^[ \t]*#{1,6}[ \t]+([^\n]*?)[ \t]*:?[ \t]*$/gm, '$1:');
   // BUILD 93.2: a bullet marker standing alone on its line belongs to the next non-empty line.
@@ -985,3 +1015,4 @@ exports.FILING_MARK = FILING_MARK;
 exports.sellerAreaFor = sellerAreaFor;
 exports.checkConsistency = checkConsistency;
 exports.cleanTopicText = cleanTopicText;
+exports.dropNarration = dropNarration;
