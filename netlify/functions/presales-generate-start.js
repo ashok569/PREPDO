@@ -1,4 +1,7 @@
+===== FILE: presales-generate-start.js =====
 // PREPDO — presales-generate-start.js
+// BUILD 94 | 2026-12-01 (ships in the Build 94 package): passes the new replace_previous choice (true = replace the old plan, false = add below it)
+// through to the background function. Nothing else changes.
 // BUILD 90 | 2026-11-22
 // No double charge: if a report for this prospect is already pending (started in the last
 // 15 minutes), that report is returned and NOTHING is charged. This covers a double click,
@@ -76,7 +79,7 @@ exports.handler = async function (event) {
     return respond(400, { ok: false, message: 'Invalid request.' });
   }
 
-  const { session_token, prospect_id, prospect, confirmed_facts, new_contact, rerun_wildcard_query } = payload;
+  const { session_token, prospect_id, prospect, confirmed_facts, new_contact, rerun_wildcard_query, replace_previous } = payload;
 
   let member = null;
   let runConsumed = false;
@@ -141,6 +144,7 @@ exports.handler = async function (event) {
           confirmed_facts,
           new_contact: new_contact || null,
           rerun_wildcard_query: rerun_wildcard_query || null,
+          replace_previous: replace_previous === false ? false : true,
           session_token
         })
       });
