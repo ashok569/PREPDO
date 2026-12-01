@@ -1,4 +1,13 @@
 // PREPDO — presales-generate-background.js
+// BUILD 49 | 2026-12-01 (ships in the Build 94.1 package): FIXES FROM THE FIRST REAL PLAN (Metamorphick). (1) Items in the 'Check these' list are no
+// longer used as facts anywhere in the plan (the plan had built its story on a doubtful 'doubled from 28 to 50'). (2) No price figures: a code
+// step removes any sentence that states a price, fee or a total worked out from one, in every section including the script. (3) The numbers
+// check now ignores figures that come from the seller's own material (the call guide, or the seller's company profile) and figures introduced
+// as examples. (4) New grounding rules against invented relationships (equal founders, comparisons with other clients, what a referrer said).
+// (5) Less overlap: Strategy has no outcomes section (the Brief has it) and is kept to about two pages; Dynamics and Assumptions at most 4-5
+// bullets and not repeating the strategy or the Check list; 'nothing further needs flagging' is removed when Points to Ponder has bullets.
+// (6) SPIN: a bridging 'if we could... what would that result in?' question is Need-Payoff, never Implication; back-link tags are shorter.
+// (7) The research facts are no longer copied into the Detailed tab: they stay on the report and the app shows them as the Annexure at the end.
 // BUILD 48 | 2026-12-01 (ships in the Build 94 package): THE PLAN IS RESTRUCTURED. (1) Strategy is generated FIRST; the other sections are then
 // written from it, so they can no longer contradict or repeat it. (2) Every question the strategy suggests is listed in a structured set and
 // handed to the SPIN call; each such question appears in the SPIN section tagged '(from Strategy: <heading>)'. A code check adds any the AI
@@ -211,7 +220,10 @@ const GROUNDING_RULES = `GROUNDING RULES (these override any wish to sound more 
 3. A single customer review is ONE review. Never call a few reviews a pattern, 'systemic' or 'critical'. In questions, never put one review to the prospect as established fact; phrase it as 'I came across a guest review about X, is that something you see?'.
 4. Where the facts give two different figures or targets for the same thing, use the one with the later date and name the other, or say the sources differ. A forecast made earlier is not a missed target.
 5. Anything you infer must be worded as inference ('likely', 'may', 'worth checking'), never as fact.
-6. Items listed under 'Check these' in the facts are doubtful: do not build conclusions on them; carry them into the meeting as things to confirm.`;
+6. Items listed under 'Check these' in the facts are doubtful. Do not state them as facts anywhere, not in the one-line summary, not in 'What we know', not in the hypotheses, not as a premise inside a question put to the prospect (for example, do not write 'as you have doubled in headcount' if the headcount is under 'Check these'). They may appear only as something to confirm in the meeting.
+7. Never state a price, fee, rate or per-person cost, and never work out a total from one. If the meeting may reach price, say only that it is to be handled in the meeting.
+8. Do not invent relationships or comparisons: no 'equal' founders or partners unless the facts say so; no comparison with other clients or companies ('companies like X at a similar stage') unless the sales context says so for that very kind of company; never say what a referrer or any other person said or thought unless the facts or the prospect record say so.
+9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples). If a derived number is useful, put it as a question.`;
 
 function buildProspectBlock(prospect, confirmed_facts) {
   const secondContact = prospect.prospect_name_2
@@ -238,13 +250,13 @@ async function generateFacts(prospect, confirmed_facts, strategyText) {
 
 ---
 
-Produce two sections for a presales prep report. (The confirmed facts themselves are NOT to be restated: they are placed into the report exactly as written, separately.) Keep each section to short bullets (a line starting with "- "), at most 6 bullets each, and do not repeat points the strategy already makes. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Produce two sections for a presales prep report. (The confirmed facts themselves are NOT to be restated: they are placed into the report exactly as written, separately.) Keep each section to short bullets (a line starting with "- "), at most 4 bullets for LIKELY_DYNAMICS and at most 5 for ASSUMPTIONS, and do not repeat points the strategy already makes: add only what the strategy does not say. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### LIKELY_DYNAMICS
 (begin with the plain line: Inference, not confirmed fact. Then reasonable inference about organizational dynamics from company size/industry/situation — label as inference, not fact; stay at the company/role level, do not speculate about the named individual contact's personality. If the facts include a "Check these" list of possible inconsistencies, do not build inferences on the doubtful items)
 
 ### ASSUMPTIONS
-(open questions the confirmed facts can't answer — things worth validating early in the meeting. Include, briefly, any item in a "Check these" list that the salesperson should confirm in the meeting)`;
+(open questions the confirmed facts can't answer — things worth validating early in the meeting. If the facts hold a "Check these" list, cover it in ONE bullet that says to confirm those points early in the meeting, without restating each one)`;
 
     const res = await callClaude({
       model: 'claude-haiku-4-5-20251001',
@@ -252,9 +264,7 @@ Produce two sections for a presales prep report. (The confirmed facts themselves
       max_tokens: 3500
     });
     const sections = parseMarkers(extractText(res), ['LIKELY_DYNAMICS', 'ASSUMPTIONS']);
-    // BUILD 46: the facts go into the report word for word (nothing is re-typed by the AI, so no source, date or
-    // conflict can be dropped and nothing can be cut off). Headings are kept at '###' so the report layout holds.
-    sections.CONFIRMED_FACTS = verbatimFacts(confirmed_facts);
+    // BUILD 46/49: the facts are not re-typed by the AI; they stay on the report row word for word and the app shows them as the Annexure.
     return { ok: true, sections, model: res.model, usage: res.usage };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -280,27 +290,39 @@ function parseStrategyQuestions(text) {
   const out = [];
   String(text || '').split('\n').forEach((ln) => {
     const m = ln.replace(/^\s*[-•*]\s*/, '').match(/^\s*([SPINC])\s*\|\s*(.+?)\s*\|\s*(.+?)\s*$/i);
-    if (m) out.push({ cat: m[1].toUpperCase(), q: m[2].replace(/^["'“]|["'”]$/g, '').trim(), heading: m[3].replace(/^#+\s*/, '').trim() });
+    if (m) {
+      let cat = m[1].toUpperCase();
+      const q = m[2].replace(/^["'“]|["'”]$/g, '').trim();
+      // a bridging 'if we could..., what would that mean/result in/be worth' question is Need-Payoff, not Implication
+      if (cat === 'I' && /\b(if we (could|were able)|if this (were|was) (solved|addressed)|if that (were|was) (solved|addressed))\b/i.test(q) && /\bwhat would (that|this|it)\b/i.test(q)) cat = 'N';
+      out.push({ cat, q, heading: m[3].replace(/^#+\s*/, '').trim() });
+    }
   });
   return out;
 }
 
-function normQ(t) { return String(t || '').toLowerCase().replace(/\(from strategy:[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+// Short back-link tag: the first four words of the sub-heading.
+function strategyTag(heading) {
+  const w = String(heading || '').replace(/[()]/g, '').trim().split(/\s+/).slice(0, 4).join(' ');
+  return '(Strategy: ' + w + ')';
+}
 
-// Guarantees the back-link: every strategy question is in the SPIN lists, tagged '(from Strategy: heading)'.
+function normQ(t) { return String(t || '').toLowerCase().replace(/\((?:from )?strategy:[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+
+// Guarantees the back-link: every strategy question is in the SPIN lists, tagged '(Strategy: heading)'.
 function ensureStrategyQuestions(spinSections, qs) {
   const out = Object.assign({}, spinSections);
   (qs || []).forEach((item) => {
     const key = CAT_TO_KEY[item.cat];
     if (!key) return;
-    const tag = ' (from Strategy: ' + item.heading + ')';
+    const tag = ' ' + strategyTag(item.heading);
     const probe = normQ(item.q).slice(0, 45);
     if (!probe) return;
     let found = false;
     const lines = String(out[key] || '').split('\n').map((ln) => {
       if (normQ(ln).indexOf(probe) !== -1) {
         found = true;
-        return /\(from strategy:/i.test(ln) ? ln : ln.replace(/\s+$/, '') + tag;
+        return /\((?:from )?strategy:/i.test(ln) ? ln : ln.replace(/\s+$/, '') + tag;
       }
       return ln;
     });
@@ -329,23 +351,50 @@ function stripRuleMentions(text) {
 // Business-size figures (money, percentages, counts of properties/rooms/people...) that appear in the plan but not in the facts.
 const BIZ_NUM_RE = /(?:(?:₹|Rs\.?|INR|USD|US\$|\$)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:Cr|crore|lakh|million|billion|bn|mn|k))?|\d[\d,]*(?:\.\d+)?\s?(?:%|\+|Cr\b|crore|lakh|million|billion|bn\b|mn\b)|\d[\d,]*\+?\s(?:properties|rooms|keys|hotels|locations|branches|employees|staff|people|outlets|stores|clients|customers|plants|factories|offices|cities|countries))/gi;
 function numKey(x) { return String(x).toLowerCase().replace(/[,\s]/g, '').replace(/rs\.?|inr|us\$|usd/g, '₹').replace(/₹/g, '').replace(/\$/g, ''); }
-function findUnsupportedNumbers(planText, factsText, prospectText) {
-  const known = String(factsText || '') + ' ' + String(prospectText || '');
+const EXAMPLE_LEAD_RE = /\b(e\.g\.|for example|for instance|such as|say|suppose|perhaps|imagine|like|if)\s*$/i;
+// extraKnown: text from the seller's own material (call guide / company profile): figures there are the seller's, not the prospect's.
+function findUnsupportedNumbers(planText, factsText, prospectText, extraKnown) {
+  const known = String(factsText || '') + ' ' + String(prospectText || '') + ' ' + String(extraKnown || '');
   const knownKeys = new Set();
   (known.match(BIZ_NUM_RE) || []).forEach((m) => knownKeys.add(numKey(m)));
   const digitsOnly = (x) => (String(x).match(/\d[\d,]*(?:\.\d+)?/) || [''])[0].replace(/,/g, '');
   const knownDigits = new Set();
   (known.match(/\d[\d,]*(?:\.\d+)?/g) || []).forEach((n) => knownDigits.add(n.replace(/,/g, '')));
+  const plan = String(planText || '');
   const seen = new Set(); const out = [];
-  (String(planText || '').match(BIZ_NUM_RE) || []).forEach((m) => {
+  const re = new RegExp(BIZ_NUM_RE.source, 'gi');
+  let mt;
+  while ((mt = re.exec(plan)) !== null) {
+    const m = mt[0];
     const k = numKey(m);
-    if (seen.has(k)) return;
+    if (seen.has(k)) continue;
     seen.add(k);
-    if (knownKeys.has(k)) return;
-    if (knownDigits.has(digitsOnly(m))) return;
+    if (knownKeys.has(k)) continue;
+    if (knownDigits.has(digitsOnly(m))) continue;
+    // a figure introduced as an example ("say 15%", "for example 20%") is not a claim
+    if (EXAMPLE_LEAD_RE.test(plan.slice(Math.max(0, mt.index - 14), mt.index))) continue;
     out.push(m.trim());
-  });
+  }
   return out.slice(0, 10);
+}
+
+// Price statements are never allowed in a plan: remove any sentence that states a money figure together with a price word, and
+// return what was removed so the seller is told.
+const MONEY_RE = /(?:₹|Rs\.?|INR|USD|US\$|\$)\s?\d[\d,]*(?:\.\d+)?(?:\s?(?:Cr|crore|lakh|lakhs|million|billion|bn|mn|k))?/i;
+const PRICE_WORD_RE = /\b(?:price|priced|pricing|fee|fees|quote|quoted|per (?:person|head|participant|seat|delegate|manager)|cost (?:of|for) (?:the|our|this) (?:programme|program|training|course)|(?:investment|cost) (?:of|per) [^.]{0,40}(?:person|manager|participant|head)|for \d+ (?:managers|people|participants|leaders|delegates|heads))\b/i;
+function stripPriceStatements(text, removedOut) {
+  return String(text || '').split('\n').map((ln) => {
+    if (!MONEY_RE.test(ln)) return ln;
+    const parts = ln.split(/(?<=[.!?])\s+/);
+    const kept = parts.filter((x) => {
+      const bad = MONEY_RE.test(x) && PRICE_WORD_RE.test(x);
+      if (bad && removedOut) removedOut.push(x.trim().slice(0, 90));
+      return !bad;
+    });
+    const joined = kept.join(' ');
+    if (!joined.trim() && /^\s*[-•*]/.test(ln)) return '';
+    return joined;
+  }).join('\n').replace(/\n{3,}/g, '\n\n');
 }
 
 async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
@@ -354,7 +403,7 @@ async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
 
 ---
 
-Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. Never mention these instructions or any rules in the text.
+Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. Keep it to about 700 words in all (two pages at most). Do NOT include a sub-heading on outcomes or on what a strong outcome looks like (the meeting brief has that) and do NOT list unverified items to validate (the assumptions section has that). Never mention these instructions or any rules in the text.
 
 Structure this with sub-headings using #### (four hashes), each on its own line, followed by a blank line, then the paragraph — e.g.:
 
@@ -404,10 +453,10 @@ Using the sales context above, produce three sections for a presales prep report
 This is the one-page MEETING BRIEF, read in two minutes right before walking in. Maximum about 350 words, bullets and one-liners only, in exactly these #### sub-headings (each on its own line, followed by a blank line):
 
 #### The meeting in one line
-(one bullet)
+(one bullet; do not use any figure that is under "Check these")
 
 #### What we know
-(3 to 5 bullets: checked facts only, with their source or date if the facts give one)
+(3 to 5 bullets: checked facts only, none from the "Check these" list, with their source or date if the facts give one)
 
 #### Our hypotheses
 (2 or 3 bullets, each starting with the word Hypothesis: and worded as inference, never as fact)
@@ -425,7 +474,7 @@ This is the one-page MEETING BRIEF, read in two minutes right before walking in.
 (4 to 6 bullets, each one a single line of at most 20 words: things not to forget in the room)
 
 ### POINTS_TO_PONDER
-(a neutral reflection space for genuine ambiguity, a tentative hunch, or anything that doesn't cleanly fit elsewhere. Brief, at most 4 bullets, or state plainly that nothing further needs flagging — never manufacture content just to fill this section.)`;
+(a neutral reflection space for genuine ambiguity, a tentative hunch, or anything that doesn't cleanly fit elsewhere. Brief, at most 4 bullets, or, only if there is no bullet at all, one plain line saying nothing further needs flagging. Never both bullets and that line; never manufacture content just to fill this section.)`;
 
     const res = await callClaude({
       system: buildCacheableSystem(methodologyContext),
@@ -451,9 +500,9 @@ async function generateSpin(prospect, confirmed_facts, methodologyContext, strat
       ? `\n\nIMPORTANT — this contact's role ("${prospect.position}") is an HR/People-function role, not a business-operations role. For Need-Payoff Questions specifically: business-revenue framing (asking what a result would be "worth" in revenue or cost-savings terms) often does not fit what HR actually owns or can answer. Frame Need-Payoff questions instead around outcomes HR genuinely owns — succession planning, high-potential development, capacity building, training ROI, leadership effectiveness, white-collar productivity — rather than forcing a business-results number where the real currency is people-development outcomes.`
       : '';
 
-    const qList = (strategyQs || []).map((x) => `- [${x.cat}] ${x.q}  (from Strategy: ${x.heading})`).join('\n');
+    const qList = (strategyQs || []).map((x) => `- [${x.cat}] ${x.q}  ${strategyTag(x.heading)}`).join('\n');
     const fromStrategy = qList
-      ? `\n\nQUESTIONS ALREADY SUGGESTED IN THE STRATEGY (category letter in brackets; S = Situational, P = Problem, I = Implication, N = Need-Payoff, C = Closing):\n${qList}\n\nRULES FOR THESE: every one of them must appear in the list that fits it best, with its wording kept (change only what is needed to fit), and each must end with its tag exactly as shown, e.g. (from Strategy: Key Considerations). Then add NEW questions only where a category has fewer than 3, so that each list holds 3 to 6 questions in all. New questions carry no tag. Do not repeat a question under two categories.`
+      ? `\n\nQUESTIONS ALREADY SUGGESTED IN THE STRATEGY (category letter in brackets; S = Situational, P = Problem, I = Implication, N = Need-Payoff, C = Closing):\n${qList}\n\nRULES FOR THESE: every one of them must appear in the list that fits it best, with its wording kept (change only what is needed to fit), and each must end with its tag exactly as shown, e.g. (Strategy: Key Considerations). Then add NEW questions only where a category has fewer than 3, so that each list holds 3 to 6 questions in all. New questions carry no tag. Do not repeat a question under two categories. Need-Payoff means a question about what solving the problem would be worth or enable ("if we could address this, what would that mean for you?" is Need-Payoff, never Implication); Implication means a question about the consequences of the problem staying unsolved.`
       : '';
     const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}${fromStrategy}
 
@@ -506,7 +555,7 @@ async function generateScript(prospect, confirmed_facts, methodologyContext, str
       ? 'The contact is in an HR / people role: frame the hook around building the leadership pipeline, succession, development of high-potential people, effectiveness and a clear return on training spend (for an LMI seller use the HR hook in the guide).'
       : 'The contact is likely an owner, CEO or business head: frame the hook around measurable results that lift the top line and bottom line, and a clear return on the investment (for an LMI seller use the owner/CEO hook in the guide).';
     const opening = referrer
-      ? `The prospect record says this contact was referred by: ${referrer}. Use the referral opening: "I got your number from ${referrer}". Do not write a known-person version.`
+      ? `The prospect record says this contact was referred by: ${referrer}. Use the referral opening: "I got your number from ${referrer}". Do not write a known-person version, and do not say what ${referrer} said or thought about the meeting.`
       : 'The prospect record names no referrer. Give two short alternative openings, labelled "If you already know them" (a VERY short catch-up) and "If someone introduced you" (use [name of person]).';
 
     const prompt = `${buildProspectBlock(prospect, confirmed_facts)}${strategyBlock(strategyText)}
@@ -698,7 +747,7 @@ exports.handler = async function (event) {
     if (!results[3].ok) failedParts.push('SPIN Questions');
     if (!results[4].ok) failedParts.push('Calling script');
 
-    // Back-link: every strategy question appears in the SPIN lists, tagged (from Strategy: ...).
+    // Back-link: every strategy question appears in the SPIN lists, tagged (Strategy: ...).
     let spinSections = {};
     if (results[3].ok) {
       spinSections = ensureStrategyQuestions(results[3].sections, strategyQs);
@@ -707,21 +756,21 @@ exports.handler = async function (event) {
     }
     const haveSpin = results[3].ok || strategyQs.length > 0;
 
-    // Clean-up applied to every written section: no mention of internal rules.
-    const clean = (t) => stripRuleMentions(t);
+    // Clean-up applied to every written section: no mention of internal rules, no price statements.
+    const removedPrice = [];
+    const clean = (t) => stripPriceStatements(stripRuleMentions(t), removedPrice);
 
-    const factsAppendix = allSections.CONFIRMED_FACTS || verbatimFacts(confirmed_facts) || '(not generated)';
+    // BUILD 49: the research facts are no longer copied into this tab; they stay on the report row and the app shows them as the Annexure.
     const detailed = [
       '## Recommended Sales Strategy', clean(allSections.STRATEGY) || '(not generated)',
       '', '## Likely Organizational Dynamics', clean(allSections.LIKELY_DYNAMICS) || '(not generated)',
-      '', '## Assumptions to Validate', clean(allSections.ASSUMPTIONS) || '(not generated)',
-      '', '## Appendix — Research Facts (the confirmed facts this plan is built on)', factsAppendix
+      '', '## Assumptions to Validate', clean(allSections.ASSUMPTIONS) || '(not generated)'
     ].join('\n');
 
     const briefText = clean(allSections.SUMMARY || '');
     const keyThings = clean(allSections.KEY_THINGS || '');
 
-    const spinIntro = 'These could be possible question types to draw on for this meeting — not a script, a menu to pick from. A question tagged "(from Strategy: ...)" is one the Recommended Sales Strategy also suggests, under that sub-heading.\n\n';
+    const spinIntro = 'These could be possible question types to draw on for this meeting — not a script, a menu to pick from. A question tagged "(Strategy: ...)" is one the Recommended Sales Strategy also suggests, under that sub-heading.\n\n';
     let spin = haveSpin ? [
       spinIntro,
       '### Situational Questions', clean(spinSections.SITUATIONAL_QUESTIONS) || '(not generated)',
@@ -736,16 +785,24 @@ exports.handler = async function (event) {
     }
 
     // Numbers check: business figures in the plan that the facts do not contain.
-    const planAll = [detailed.slice(0, detailed.indexOf('## Appendix')), briefText, keyThings, spin].join('\n');
+    const planAll = [detailed, briefText, keyThings, spin].join('\n');
     const prospectText = [generationProspect.company_name, generationProspect.notes, generationProspect.meeting_objective, generationProspect.referred_by].join(' ');
-    const odd = findUnsupportedNumbers(planAll, confirmed_facts, prospectText);
+    const sellerKnown = isNonLmi ? String(member.org_context_research || '') : CALL_GUIDE_LMI;
+    const odd = findUnsupportedNumbers(planAll, confirmed_facts, prospectText, sellerKnown);
 
     let ponder = clean(allSections.POINTS_TO_PONDER || '');
+    // 'nothing further needs flagging' alongside real bullets contradicts itself: drop that line
+    if (/^\s*[-•*]\s+\S/m.test(ponder)) {
+      ponder = ponder.split('\n').filter((ln) => !/nothing further (needs|to) (flag|be flag)/i.test(ln) && !/^\s*(?:no|nothing)\b[^\n]*\bflagging\b/i.test(ln)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
     if (ponder && !/nothing further/i.test(ponder)) {
       ponder += '\n\nThe above might matter, might not matter — you judge.';
     }
     if (odd.length) {
       ponder += (ponder ? '\n\n' : '') + 'Numbers to check before you quote them: the plan contains these figures, and they do not appear in the research facts: ' + odd.join('; ') + '. Some may be the AI\'s own calculations or examples. Confirm each before using it with the prospect.';
+    }
+    if (removedPrice.length) {
+      ponder += (ponder ? '\n\n' : '') + 'Price: the plan does not quote prices. ' + removedPrice.length + ' sentence(s) that stated a price or a total were removed. If price comes up, understand what it is about and meet to discuss it.';
     }
     if (failedParts.length > 0) {
       ponder += (ponder ? '\n\n' : '') + `(Note: generation of ${failedParts.join(', ')} didn't complete — you may want to rerun.)`;
@@ -773,6 +830,7 @@ exports.handler = async function (event) {
       ai_output_extra: finalExtra,
       ai_output_ponder: ponder,
       ai_output_spin: finalSpin,
+      confirmed_facts, // BUILD 49: includes the answer to a specific question asked on a re-run; shown as the Annexure
       status: 'complete'
     });
 
