@@ -1,4 +1,14 @@
 // PREPDO — presales-generate-background.js
+// BUILD 52 | 2026-12-03 (ships in the Build 94.5 package): FIXES FROM THREE FRESH PLANS (Metamorphick v9, Beratung v4, Physicswallah v3). (1) BUYING MOTIVES: the strategy and the
+// Brief give up to three, strongest first, each tied to a fact; never invented to reach three; a weak one ends with 'Caution: weak basis' and the reason; tips on how to talk to the
+// person are not motives. (2) SPIN CATEGORIES: one plain guideline (Situation = context; Problem = challenges, pain points, gains not happening; Implication = what follows if the problem
+// continues; Need-Payoff = what is gained once it is removed; Closing = next steps and other people) is given to the strategy and SPIN calls, and a code step re-files a question that is
+// clearly in the wrong list ('if you overcame that, what would it mean' is Need-Payoff; 'who else needs to be aligned' and 'who might benefit' are Closing; 'what are the biggest challenges' is
+// Problem). (3) The Need-Payoff heading now reads 'Likely Need-Payoff Questions' (a real payoff exists only once the prospect states it). (4) Strategy back-link tags now carry the whole sub-heading
+// (they were cut after four words: 'Who Is in the'). (5) New rule 13: no 'doubled' / growth multiples unless the facts hold both figures with dates; dated evidence is not called current; places are
+// counted as listed. A code step lists any such growth word the facts do not contain, under Points to Ponder. (6) The numbers check no longer flags a rounded figure (Rs 2,015 Cr against 2,015.09;
+// 19,000 against 18,904). (7) Rule 12 widened: a client known only 'from employee data' is asked about, never assumed ('a client like Toyo'). (8) Rule 10 widened: never write that the prospect
+// 'already holds' a positive impression because of the referral. (9) 'equal directorial tenure' is now caught (one word may sit between 'equal' and 'tenure').
 // BUILD 51 | 2026-12-03 (ships in the Build 94.4 package): FIXES FROM THE THIRD METAMORPHICK PLAN (v7). (1) A founder's past employers: the plan listed
 // 'Bentley Systems, GE Water and Siemens' for all three founders although Siemens appears in the facts only as a partner; new rule 11 (an employer only if the
 // facts name it as that person's employer; a partner or client is not an employer; backgrounds of different people are not merged). (2) The referrer's
@@ -239,9 +249,10 @@ const GROUNDING_RULES = `GROUNDING RULES (these override any wish to sound more 
 7. Never state a price, fee, rate or per-person cost, and never work out a total from one. If the meeting may reach price, say only that it is to be handled in the meeting.
 8. Do not invent relationships or comparisons: no 'equal' founders or partners unless the facts say so; no comparison with other clients or companies ('companies like X at a similar stage') unless the sales context says so for that very kind of company; never say what a referrer or any other person said or thought unless the facts or the prospect record say so.
 9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples, ages). Never state how old a company is or how many years it has been in business: say 'founded in 2017' (or whatever year the facts give) instead.
-10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing, of equal tenure or equal partners unless the facts state their shareholdings and dates. Do not guess what the referrer told the prospect, never assume the prospect already holds an impression, expectation or resistance because of the referral, and never explain why the referrer chose to refer ('Vijay's decision to refer us says something about his confidence in the programme').
+10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing, of equal tenure or equal partners unless the facts state their shareholdings and dates. Do not guess what the referrer told the prospect, never assume the prospect already holds an impression, expectation or resistance because of the referral (do not write that he 'already holds', 'comes in with' or 'has' a positive impression or baseline awareness; say only that it is worth asking what he already knows), and never explain why the referrer chose to refer ('Vijay's decision to refer us says something about his confidence in the programme').
 11. Say that a person worked or has experience at an organisation ONLY if the facts name it as an employer of THAT person. A partner, vendor, client or other organisation that merely appears in the facts (for example a technology partner) is not an employer. Do not merge the backgrounds of different people into one list.
-12. A fact marked '(single source)', or one that names no source, must never be stated to the prospect as fact inside a question or a calling script. Ask about it openly instead ('Have you seen any change in how long engineers stay?'), never 'Some of your engineers have moved on'.`;
+12. A fact marked '(single source)', or one that names no source, must never be stated to the prospect as fact inside a question or a calling script. Ask about it openly instead ('Have you seen any change in how long engineers stay?'), never 'Some of your engineers have moved on'. A client, customer or relationship that the facts give only as 'inferred from employee data' (or in similar words) is not confirmed: do not write 'a client like X' or 'your work with X' as if it were fact; ask openly whether they work with X.
+13. Growth and recency: never say a figure 'doubled', 'tripled' or 'more than doubled', and never give a growth multiple or rate, unless the facts contain both figures with their dates. Name the date of any evidence ('hired in 2024', 'as of March 2024'); never describe dated evidence as if it were current ('actively recruiting', 'just listed'). Count countries, offices and places exactly as the facts list them (five countries is five, not 'four').`;
 
 function buildProspectBlock(prospect, confirmed_facts) {
   const secondContact = prospect.prospect_name_2
@@ -314,16 +325,66 @@ function parseStrategyQuestions(text) {
       if (!/\?/.test(q) || /^[a-z]/.test(q)) return; // BUILD 51: only real questions; a fragment such as 'how delivery is structured, how projects are staffed' is dropped
       // a bridging 'if we could..., what would that mean/result in/be worth' question is Need-Payoff, not Implication
       if (cat === 'I' && /\b(if we (could|were able)|if this (were|was) (solved|addressed)|if that (were|was) (solved|addressed))\b/i.test(q) && /\bwhat would (that|this|it)\b/i.test(q)) cat = 'N';
+      const better = classifyQuestion(q, cat); // BUILD 52
+      if (better) cat = better;
       out.push({ cat, q, heading: m[3].replace(/^#+\s*/, '').trim() });
     }
   });
   return out;
 }
 
-// Short back-link tag: the first four words of the sub-heading.
+// BUILD 52: the back-link tag now carries the whole sub-heading (cut at 12 words, never ending on a joining word or dash).
 function strategyTag(heading) {
-  const w = String(heading || '').replace(/[()]/g, '').trim().split(/\s+/).slice(0, 4).join(' ');
-  return '(Strategy: ' + w + ')';
+  let words = String(heading || '').replace(/[()]/g, '').trim().split(/\s+/).filter(Boolean);
+  if (words.length > 12) words = words.slice(0, 12);
+  while (words.length > 1 && /^(?:—|–|-|and|or|of|in|the|a|an|to|for|with|on|at)$/i.test(words[words.length - 1])) words.pop();
+  return '(Strategy: ' + words.join(' ') + ')';
+}
+
+// BUILD 52: one plain guideline for the five question lists, given to the strategy and SPIN calls.
+const SPIN_GUIDE = "S (situation) = context and basic information about the company, its set-up, people and process: things you could learn without anything being wrong. P (problem) = challenges, pain points, and gains that are wanted but not happening (a question asking what the biggest challenges are, or what he would like to see that is not happening, is P, never S). I (implication) = what follows if the problem keeps continuing and is not fixed: the consequences for time, cost, risk, people, customers and growth. N (need-payoff) = what would be gained or made possible once the problem is removed, ideally something the prospect can put a figure to ('if you overcame that, what would it mean for the business?' is N, never I; never 'would you like our product'). C (closing) = next steps: who else is involved, what he would need to see or hear before deciding, timing, introductions to other people (a question about who else might benefit, or who else needs to be aligned, is C, never S).";
+
+// BUILD 52: a question that is clearly in the wrong list is moved. Returns the right letter, or null to leave it where it is.
+function classifyQuestion(q, cat) {
+  const t = String(q || '').replace(/\((?:from )?strategy:[^)]*\)/gi, ' ');
+  if (cat !== 'C') {
+    if (/\bwho else\b[^?]{0,80}\b(involved|aligned|part of|need(?:s|ed)? to|in the (?:room|conversation)|decision|sign)/i.test(t)) return 'C';
+    if (/\bwhat would you (?:personally )?(?:need|want) (?:to (?:see|know|be|hear|understand)|before|in order)/i.test(t)) return 'C';
+    if (/\bpeople in your network\b|\bwho might benefit\b|\banyone else (?:in|who)\b/i.test(t)) return 'C';
+  }
+  if (cat === 'I' || cat === 'P') {
+    const ifClause = (t.match(/\bif\b[^,?]{0,100}/i) || [''])[0];
+    if (ifClause
+      && /\b(overcame|overcome|were (?:able to )?(?:addressed|solved|resolved|fixed|removed|closed|improved)|could (?:address|solve|resolve|fix|remove|close)|were able to (?:address|solve|resolve|fix|remove))\b/i.test(ifClause)
+      && !/\b(not|n't|never|continues?|remains?|stays?|keeps?|persists?|without)\b/i.test(ifClause)
+      && /\bwhat (?:would|could|will)\b[^?]*\b(mean|result|make possible|free|enable|be worth|change|look like)\b/i.test(t)) return 'N';
+  }
+  if (cat === 'S' && /\b(biggest|main|key|major)\b[^?]{0,40}\b(challenges?|pain points?|problems?|difficulties|frustrations?)\b/i.test(t)) return 'P';
+  return null;
+}
+
+// BUILD 52: moves such questions to the list they belong in (the line, with its tag, is kept whole).
+function refileSpin(sections) {
+  const out = Object.assign({}, sections);
+  const moved = [];
+  Object.keys(CAT_TO_KEY).forEach((cat) => {
+    const key = CAT_TO_KEY[cat];
+    const keep = [];
+    String(out[key] || '').split('\n').forEach((ln) => {
+      if (/^\s*[-•*]\s+\S/.test(ln)) {
+        const target = classifyQuestion(ln.replace(/^\s*[-•*]\s+/, ''), cat);
+        if (target && target !== cat && CAT_TO_KEY[target]) { moved.push({ target, ln }); return; }
+      }
+      keep.push(ln);
+    });
+    out[key] = keep.join('\n');
+  });
+  moved.forEach((m) => {
+    const key = CAT_TO_KEY[m.target];
+    const base = (out[key] && !/\(not generated\)/.test(out[key])) ? String(out[key]).replace(/\s+$/, '') + '\n' : '';
+    out[key] = base + m.ln;
+  });
+  return out;
 }
 
 function normQ(t) { return String(t || '').toLowerCase().replace(/\((?:from )?strategy:[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -378,7 +439,17 @@ function findUnsupportedNumbers(planText, factsText, prospectText, extraKnown) {
   (known.match(BIZ_NUM_RE) || []).forEach((m) => knownKeys.add(numKey(m)));
   const digitsOnly = (x) => (String(x).match(/\d[\d,]*(?:\.\d+)?/) || [''])[0].replace(/,/g, '');
   const knownDigits = new Set();
-  (known.match(/\d[\d,]*(?:\.\d+)?/g) || []).forEach((n) => knownDigits.add(n.replace(/,/g, '')));
+  (known.match(/\d[\d,]*(?:\.\d+)?/g) || []).forEach((n) => {
+    const plain = n.replace(/,/g, '');
+    knownDigits.add(plain);
+    // BUILD 52: a rounded figure is not a new figure (2,015 for 2,015.09; 19,000 for 18,904)
+    const f = parseFloat(plain);
+    if (isFinite(f) && f >= 10) {
+      knownDigits.add(String(Math.round(f)));
+      knownDigits.add(String(Math.floor(f)));
+      [2, 3, 4].forEach((sf) => knownDigits.add(String(Number(f.toPrecision(sf)))));
+    }
+  });
   const plan = String(planText || '');
   const seen = new Set(); const out = [];
   const re = new RegExp(BIZ_NUM_RE.source, 'gi');
@@ -395,6 +466,23 @@ function findUnsupportedNumbers(planText, factsText, prospectText, extraKnown) {
     out.push(m.trim());
   }
   return out.slice(0, 10);
+}
+
+// BUILD 52: growth multiples ('doubled', 'more than doubling') need two dated figures in the facts. Lists any such word the facts do not contain.
+function findUnsupportedGrowthWords(planText, factsText) {
+  const facts = String(factsText || '').toLowerCase();
+  const re = /\b(?:(?:more than|over|nearly|almost)\s+)?(doubled|doubling|doubles|tripled|tripling|triples|quadrupled|quadrupling)\b/gi;
+  const out = []; const seen = new Set(); let m;
+  const plan = String(planText || '');
+  while ((m = re.exec(plan)) !== null) {
+    const stem = m[1].toLowerCase().slice(0, 5);
+    const k = m[0].toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (facts.indexOf(stem) !== -1) continue;
+    out.push(m[0]);
+  }
+  return out.slice(0, 4);
 }
 
 // Price statements are never allowed in a plan: remove any sentence that states a money figure together with a price word, and
@@ -456,7 +544,7 @@ function stripReferrerOpinion(text, first) {
 
 // 'of equal standing' is not in the facts.
 function stripEqualStanding(text) {
-  return String(text || '').replace(/\s+of equal (?:standing|footing|status)\b/gi, '').replace(/\bequal\s+(tenure|experience|stakes?|partners?|co-?founders?)\b/gi, '$1');
+  return String(text || '').replace(/\s+of equal (?:standing|footing|status)\b/gi, '').replace(/\bequal\s+(?:[a-z]+\s+)?(tenure|experience|stakes?|partners?|co-?founders?)\b/gi, (mm) => mm.replace(/^equal\s+/i, ''));
 }
 
 // BUILD 51: the referrer's MOTIVES and guessed influence are not facts either. A clause such as ', and Vijay's decision to refer ... says something about the
@@ -498,7 +586,7 @@ async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
 
 ---
 
-Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. Keep it to about 700 words in all (two pages at most). Do NOT include a sub-heading on outcomes or on what a strong outcome looks like (the meeting brief has that) and do NOT list unverified items to validate (the assumptions section has that). Never mention these instructions or any rules in the text.
+Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. In the buying-motive sub-heading give up to three buying motives, strongest first, and never more than the facts support: two, or one, is fine, and you must not invent a third to reach three. For each motive say which fact in the CONFIRMED FACTS it rests on. Where the basis is weak (a single source, evidence more than about a year old, or inference only), end that motive with the words 'Caution: weak basis' and a few words on why. Advice on how to talk to this person is not a buying motive; keep it out of that sub-heading. Keep it to about 700 words in all (two pages at most). Do NOT include a sub-heading on outcomes or on what a strong outcome looks like (the meeting brief has that) and do NOT list unverified items to validate (the assumptions section has that). Never mention these instructions or any rules in the text.
 
 Structure this with sub-headings using #### (four hashes), each on its own line, followed by a blank line, then the paragraph — e.g.:
 
@@ -510,7 +598,7 @@ Do NOT use **bold** as a substitute for a sub-heading — it must be #### follow
 
 Then add a second section that lists EVERY question you suggested the salesperson ask anywhere in the narrative above, one per line, in exactly this form:
 CATEGORY | the question exactly as written in the narrative | the #### sub-heading it appears under
-CATEGORY is one letter: S (situation, fact-finding), P (problem), I (implication), N (need-payoff), C (closing, next step). List only questions that appear in the narrative.
+CATEGORY is one letter, chosen by these tests: ${SPIN_GUIDE} List only questions that appear in the narrative.
 
 Respond with EXACTLY these two top-level headers, each on its own line, nothing before the first or after the last:
 
@@ -554,7 +642,7 @@ This is the one-page MEETING BRIEF, read in two minutes right before walking in.
 (3 to 5 bullets: checked facts only, none from the "Check these" list, with their source or date if the facts give one)
 
 #### Our hypotheses
-(2 or 3 bullets, each starting with the word Hypothesis: and worded as inference, never as fact)
+(1 to 3 bullets: the buying motives from the strategy only, strongest first, each starting with the word Hypothesis: and worded as inference, never as fact. Never add a motive only to reach three. Where the strategy marks a motive 'Caution: weak basis', keep those words and the reason at the end of the bullet. Do not put advice on how to talk to the person, or what the referral means, here; that belongs in Key Things.)
 
 #### Open with
 (1 or 2 bullets, from the strategy)
@@ -605,7 +693,7 @@ async function generateSpin(prospect, confirmed_facts, methodologyContext, strat
 
 This section is a deliberate departure from narrative reasoning into a straightforward, literal question bank the salesperson can bring into the meeting — specific, tailored questions for THIS company and contact, not generic textbook examples.
 
-Produce five sections, each a short bulleted list of specific questions (each question a line starting with "- "), following the standard SPIN structure. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Produce five sections, each a short bulleted list of specific questions (each question a line starting with "- "), following the standard SPIN structure. Put each question in the list that fits it by these tests: ${SPIN_GUIDE} Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### SITUATIONAL_QUESTIONS
 (fact-finding questions to establish context — current setup, scale, process)
@@ -849,6 +937,7 @@ exports.handler = async function (event) {
     } else if (strategyQs.length) {
       spinSections = ensureStrategyQuestions({}, strategyQs); // the strategy's own questions still reach the SPIN tab
     }
+    spinSections = refileSpin(spinSections); // BUILD 52: a question clearly in the wrong list is moved
     const haveSpin = results[3].ok || strategyQs.length > 0;
 
     // Clean-up applied to every written section: no mention of internal rules.
@@ -873,7 +962,7 @@ exports.handler = async function (event) {
       '### Situational Questions', clean(spinSections.SITUATIONAL_QUESTIONS) || '(not generated)',
       '', '### Problem Questions', clean(spinSections.PROBLEM_QUESTIONS) || '(not generated)',
       '', '### Implication Questions', clean(spinSections.IMPLICATION_QUESTIONS) || '(not generated)',
-      '', '### Need-Payoff Questions', clean(spinSections.NEED_PAYOFF_QUESTIONS) || '(not generated)',
+      '', '### Likely Need-Payoff Questions', clean(spinSections.NEED_PAYOFF_QUESTIONS) || '(not generated)',
       '', '### Closing Questions', clean(spinSections.CLOSING_QUESTIONS) || '(not generated)'
     ].join('\n') : '';
     // The calling script is the LAST thing in the report.
@@ -886,6 +975,7 @@ exports.handler = async function (event) {
     const prospectText = [generationProspect.company_name, generationProspect.notes, generationProspect.meeting_objective, generationProspect.referred_by].join(' ');
     const sellerKnown = isNonLmi ? String(member.org_context_research || '') : CALL_GUIDE_LMI;
     const odd = findUnsupportedNumbers(planAll, confirmed_facts, prospectText, sellerKnown);
+    const oddGrowth = findUnsupportedGrowthWords(planAll, confirmed_facts); // BUILD 52
 
     let ponder = clean(allSections.POINTS_TO_PONDER || '');
     // 'nothing further needs flagging' alongside real bullets contradicts itself: drop that line
@@ -897,6 +987,9 @@ exports.handler = async function (event) {
     }
     if (odd.length) {
       ponder += (ponder ? '\n\n' : '') + 'Numbers to check before you quote them: the plan contains these figures, and they do not appear in the research facts: ' + odd.join('; ') + '. Some may be the AI\'s own calculations or examples. Confirm each before using it with the prospect.';
+    }
+    if (oddGrowth.length) {
+      ponder += (ponder ? '\n\n' : '') + 'Growth claims to check: the plan says "' + oddGrowth.join('", "') + '", but the research facts do not give the two dated figures that would show it. Confirm before saying it to the prospect.';
     }
     if (removedPrice.length) {
       ponder += (ponder ? '\n\n' : '') + 'Price: the plan does not quote prices. ' + removedPrice.length + ' sentence(s) that stated a price or a total were removed. If price comes up, understand what it is about and meet to discuss it.';
