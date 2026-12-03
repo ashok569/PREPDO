@@ -1,5 +1,10 @@
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 94.2 (3 Dec 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94.4 (3 Dec 2026). Newest entry first below.
+// BUILD 94.4 | 2026-12-03: NARRATION FILTER NOW WORKS ON CITATION-SPLIT TEXT. Found by reproducing it: when the search's citations split a bullet, the
+// bullet marker stood alone on its line ('-' then the text on the next line). The narration filter only counts lines of the form '- text' as
+// bullets, so it found fewer than two and did nothing; the narration ('I have successfully verified...', 'I need to do one more search...',
+// 'Let me search once more...') stayed in. Now bold marks are removed and lone bullet markers are joined to their text BEFORE the filter runs,
+// and the filter runs a second time after the lines are joined.
 // BUILD 94.2 | 2026-12-03: (1) The 'Check these' list keeps only its bullets: a stray 'NONE for other items...' paragraph the AI added after the
 // bullets is removed, and the check no longer compares a figure about one person with a figure about another person or a group (it had flagged
 // '23+ years' for one founder against '25+ years' for the other two). (2) Non-breaking and other odd space characters in the research text become
@@ -335,9 +340,14 @@ function cleanTopicText(t) {
   // Drop the model's narration lines ("I'll search for ...", "Based on my search, here are...") that sit before the facts.
   let out = String(t || '').split('\n').filter((ln) => !/^\s*(I'll|I will|Let me)\s+(search|look|find|check|research)/i.test(ln) && !/^\s*(Based on (my|the) (search|research|verified)|Here (are|is) (the|my) (key |confirmed )?(findings|facts|results|information))\b/i.test(ln) && !/^\s*-{3,}\s*$/.test(ln)).join('\n');
   out = out.replace(/^(\s*)-{3,}\s*(?=[•\-*])/gm, '$1');
+  // BUILD 94.4: bold marks and lone bullet markers are fixed BEFORE the narration filter, so it can count the bullets (it saw '-' on its own line and found none).
+  out = out.replace(/\*\*/g, '');
+  out = out.replace(/^([ \t]*[•\-*])[ \t]*\n+(?=[ \t]*\S)/gm, '$1 ');
+  // a narration sentence run straight into the first bullet ('...Vishal.- Director since...') is split so the filter can see both
+  out = out.split('\n').map((ln) => { const g = ln.match(/^([^•\-*\s][^\n]*?[.:!])\s*([-•*]\s+\S[\s\S]*)$/); return g && NARR_START_RE.test(g[1]) ? g[1] + '\n' + g[2] : ln; }).join('\n');
   out = dropNarration(out);
-  // BUILD 93.2: bold marks removed (a line starting with bold text lost it in the PDF); headings inside a topic become plain 'Label:' lines.
-  out = out.replace(/\*\*/g, '').replace(/^[ \t]*#{1,6}[ \t]+([^\n]*?)[ \t]*:?[ \t]*$/gm, '$1:');
+  // BUILD 93.2: headings inside a topic become plain 'Label:' lines.
+  out = out.replace(/^[ \t]*#{1,6}[ \t]+([^\n]*?)[ \t]*:?[ \t]*$/gm, '$1:');
   // BUILD 93.2: a bullet marker standing alone on its line belongs to the next non-empty line.
   out = out.replace(/^([ \t]*[•\-*])[ \t]*\n+(?=[ \t]*\S)/gm, '$1 ');
   // Citation markup splits a bullet over several lines: join a continuation line back onto its bullet.
@@ -351,7 +361,8 @@ function cleanTopicText(t) {
     else if (!startsNew && prev && !/^\s*#{1,6}\s/.test(prev) && prev.trim() && !/[.:!?)]\s*$/.test(prev)) joined[joined.length - 1] = prev.replace(/\s+$/, '') + ' ' + ln.trim();
     else joined.push(ln);
   }
-  out = joined.map(stripInterpretation).join('\n').replace(/[ \t]+([,;.])/g, '$1');
+  out = dropNarration(joined.join('\n')); // BUILD 94.4: second pass, now that split bullets are whole
+  out = out.split('\n').map(stripInterpretation).join('\n').replace(/[ \t]+([,;.])/g, '$1');
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 // 'confirmed' | 'nothing' | 'unverified' | 'failed'
