@@ -1,5 +1,9 @@
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 94.1 (1 Dec 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94.2 (3 Dec 2026). Newest entry first below.
+// BUILD 94.2 | 2026-12-03: (1) The 'Check these' list keeps only its bullets: a stray 'NONE for other items...' paragraph the AI added after the
+// bullets is removed, and the check no longer compares a figure about one person with a figure about another person or a group (it had flagged
+// '23+ years' for one founder against '25+ years' for the other two). (2) Non-breaking and other odd space characters in the research text become
+// ordinary spaces (they glued words together in the PDF).
 // BUILD 94.1 | 2026-12-01: (1) CLAUSE-LEVEL INTERPRETATION STRIPPER: a trailing clause that only interprets a fact (', indicating a focus on ...',
 // ', which suggests ...') is removed when it holds no figure; the stripper used to work on whole sentences only. (2) The consistency check now also
 // flags (e) a filing date that does not fit the financial figures quoted (for example accounts last filed for March 2022 beside FY2025 revenue)
@@ -313,7 +317,21 @@ function dropNarration(t) {
   }
   return out.join('\n');
 }
+// BUILD 94.2: non-breaking and other unusual spaces become ordinary spaces.
+function fixSpaces(t) { return String(t || '').replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]/g, ' '); }
+// BUILD 94.2: keep only the bullet lines (and their wrapped continuation lines) of the consistency list.
+function onlyBullets(t) {
+  const out = []; let inBullet = false;
+  String(t || '').split('\n').forEach((ln) => {
+    if (!ln.trim()) { inBullet = false; return; }
+    if (/^\s*[-•*]\s+\S/.test(ln)) { inBullet = true; out.push(ln); return; }
+    if (/^\s*NONE\b/i.test(ln)) { inBullet = false; return; }
+    if (inBullet) out.push(ln);
+  });
+  return out.join('\n').trim();
+}
 function cleanTopicText(t) {
+  t = fixSpaces(t);
   // Drop the model's narration lines ("I'll search for ...", "Based on my search, here are...") that sit before the facts.
   let out = String(t || '').split('\n').filter((ln) => !/^\s*(I'll|I will|Let me)\s+(search|look|find|check|research)/i.test(ln) && !/^\s*(Based on (my|the) (search|research|verified)|Here (are|is) (the|my) (key |confirmed )?(findings|facts|results|information))\b/i.test(ln) && !/^\s*-{3,}\s*$/.test(ln)).join('\n');
   out = out.replace(/^(\s*)-{3,}\s*(?=[•\-*])/gm, '$1');
@@ -743,11 +761,11 @@ async function checkConsistency(factsText) {
     if (body.length < 400) return { text: '' };
     const res = await callClaude({
       model: 'claude-haiku-4-5-20251001',
-      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears. If you find nothing doubtful, reply with only: NONE`,
+      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Never compare a figure about one person with a figure about another person or about a group (for example one founder's years of experience against the experience stated for the other founders). Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears, and nothing else: no introduction, no closing remark, no sentence after the last bullet. If you find nothing doubtful, reply with only: NONE`,
       messages: [{ role: 'user', content: body }],
       max_tokens: 600
     });
-    const t = String(extractText(res) || '').trim();
+    const t = onlyBullets(fixSpaces(String(extractText(res) || '').trim()));
     if (!t || /^none\b/i.test(t) || !/^\s*[-•*]/m.test(t)) return { text: '', usage: res.usage, model: res.model };
     return { text: t, usage: res.usage, model: res.model };
   } catch (e) {
@@ -1025,3 +1043,4 @@ exports.sellerAreaFor = sellerAreaFor;
 exports.checkConsistency = checkConsistency;
 exports.cleanTopicText = cleanTopicText;
 exports.dropNarration = dropNarration;
+exports.onlyBullets = onlyBullets;
