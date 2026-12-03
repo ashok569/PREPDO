@@ -1,4 +1,11 @@
 // PREPDO — presales-generate-background.js
+// BUILD 50 | 2026-12-03 (ships in the Build 94.2 package): FIXES FROM THE SECOND METAMORPHICK PLAN. (1) COMPANY AGE: the plan said 'roughly seven to eight
+// years old' for a company founded in 2017 (the AI's own arithmetic, wrong, and spoken to the prospect). A new rule forbids stating an age, and a code
+// step turns any 'N years old' / 'N years in,' into 'founded in YYYY' when the facts give the founding year. (2) REFERRER'S OPINION: lines saying
+// the referrer 'found it valuable' / 'thought' / 'recommended' are removed (prompt rule plus a code step); what the prospect record states (for
+// example that the referrer did the programme) may still be used. (3) 'of equal standing' is removed (the facts do not say the founders are equal).
+// (4) The label 'Inference, not confirmed fact.' is now a plain sentence that says what it means, not a bullet. (5) Non-breaking and other odd
+// space characters are turned into ordinary spaces in every written section (they glued words together in the PDF).
 // BUILD 49 | 2026-12-01 (ships in the Build 94.1 package): FIXES FROM THE FIRST REAL PLAN (Metamorphick). (1) Items in the 'Check these' list are no
 // longer used as facts anywhere in the plan (the plan had built its story on a doubtful 'doubled from 28 to 50'). (2) No price figures: a code
 // step removes any sentence that states a price, fee or a total worked out from one, in every section including the script. (3) The numbers
@@ -223,7 +230,8 @@ const GROUNDING_RULES = `GROUNDING RULES (these override any wish to sound more 
 6. Items listed under 'Check these' in the facts are doubtful. Do not state them as facts anywhere, not in the one-line summary, not in 'What we know', not in the hypotheses, not as a premise inside a question put to the prospect (for example, do not write 'as you have doubled in headcount' if the headcount is under 'Check these'). They may appear only as something to confirm in the meeting.
 7. Never state a price, fee, rate or per-person cost, and never work out a total from one. If the meeting may reach price, say only that it is to be handled in the meeting.
 8. Do not invent relationships or comparisons: no 'equal' founders or partners unless the facts say so; no comparison with other clients or companies ('companies like X at a similar stage') unless the sales context says so for that very kind of company; never say what a referrer or any other person said or thought unless the facts or the prospect record say so.
-9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples). If a derived number is useful, put it as a question.`;
+9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples, ages). Never state how old a company is or how many years it has been in business: say 'founded in 2017' (or whatever year the facts give) instead.
+10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing or equal partners unless the facts state their shareholdings.`;
 
 function buildProspectBlock(prospect, confirmed_facts) {
   const secondContact = prospect.prospect_name_2
@@ -253,7 +261,7 @@ async function generateFacts(prospect, confirmed_facts, strategyText) {
 Produce two sections for a presales prep report. (The confirmed facts themselves are NOT to be restated: they are placed into the report exactly as written, separately.) Keep each section to short bullets (a line starting with "- "), at most 4 bullets for LIKELY_DYNAMICS and at most 5 for ASSUMPTIONS, and do not repeat points the strategy already makes: add only what the strategy does not say. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### LIKELY_DYNAMICS
-(begin with the plain line: Inference, not confirmed fact. Then reasonable inference about organizational dynamics from company size/industry/situation — label as inference, not fact; stay at the company/role level, do not speculate about the named individual contact's personality. If the facts include a "Check these" list of possible inconsistencies, do not build inferences on the doubtful items)
+(begin with this plain line exactly: Note: the points below are our own reasoning from the research, not confirmed facts; test them in the meeting. Then reasonable inference about organizational dynamics from company size/industry/situation — label as inference, not fact; stay at the company/role level, do not speculate about the named individual contact's personality. If the facts include a "Check these" list of possible inconsistencies, do not build inferences on the doubtful items)
 
 ### ASSUMPTIONS
 (open questions the confirmed facts can't answer — things worth validating early in the meeting. If the facts hold a "Check these" list, cover it in ONE bullet that says to confirm those points early in the meeting, without restating each one)`;
@@ -395,6 +403,49 @@ function stripPriceStatements(text, removedOut) {
     if (!joined.trim() && /^\s*[-•*]/.test(ln)) return '';
     return joined;
   }).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+// BUILD 50 helpers -------------------------------------------------------------------------------------------------------------------
+// Non-breaking and other unusual space characters become ordinary spaces (they glued words together in the PDF).
+function fixSpaces(t) { return String(t || '').replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]/g, ' '); }
+
+// The founding year, when the facts state it ('Established in 2017', 'founded in 2017', 'incorporated on 10 March 2017').
+function findFoundedYear(facts) {
+  const m = String(facts || '').match(/\b(?:founded|established|incorporated|incorporation)\b[^.\n]{0,40}?\b((?:19|20)\d\d)\b/i);
+  return m ? m[1] : '';
+}
+const AGE_NUM = '(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty)';
+const AGE_RE = new RegExp('(?:\\b(?:roughly|about|around|nearly|almost|some|over|more than)\\s+)?\\b' + AGE_NUM + '(?:\\s?(?:to|or|-|–)\\s?' + AGE_NUM + ')?[- ]years?[- ](?:old|in)(?=\\s*[,.;)]|\\s+and\\b|\\s+(?:old\\b|built\\b))', 'gi');
+// 'roughly seven to eight years old' / 'seven to eight years in,' become 'founded in 2017' when the facts give that year.
+function fixCompanyAge(text, year) {
+  if (!year) return String(text || '');
+  return String(text || '').replace(AGE_RE, 'founded in ' + year);
+}
+
+// The referrer's opinion is not a fact: a clause after a dash, or a sentence head before a dash, that says the referrer found / felt / thought / recommended is removed.
+function stripReferrerOpinion(text, first) {
+  const nm = String(first || '').replace(/[^A-Za-z\u00C0-\u024F'-]/g, '');
+  if (!nm) return String(text || '');
+  const verb = '(?:found|felt|thought|believed|considered|rated|valued|recommended|said|told|wanted|liked|loved)';
+  const R = new RegExp('\\b' + nm + '\\s+' + verb + '\\b', 'i');
+  const tail = new RegExp('\\s*(?:[—–]|,)\\s*(?:and\\s+)?(?:[^—–.\\n]*?\\b)?' + nm + '\\s+' + verb + '\\b[^.\\n]*', 'i');
+  return String(text || '').split('\n').map((ln) => {
+    if (!R.test(ln)) return ln;
+    const t = ln.replace(tail, '');
+    if (!R.test(t)) return t.replace(/\s+([.?!])/g, '$1');
+    const head = ln.match(new RegExp('^(\\s*(?:[-•*]\\s+)?)[^—–\\n]*\\b' + nm + '\\s+' + verb + '\\b[^—–\\n]*\\s[—–]\\s+(?!without\\b)([\\s\\S]+)$', 'i'));
+    if (head) return head[1] + head[2].charAt(0).toUpperCase() + head[2].slice(1);
+    // last resort: drop any sentence that itself starts with '<referrer> found/thought/...'
+    const lead = ln.match(/^(\s*(?:[-•*]\s+)?)([\s\S]*)$/);
+    const SENT = new RegExp('^(?:and\\s+|but\\s+)?' + nm + '\\s+' + verb + '\\b', 'i');
+    const kept = lead[2].split(/(?<=[.!?])\s+/).filter((x) => !SENT.test(x.trim()));
+    return kept.length ? lead[1] + kept.join(' ') : '';
+  }).join('\n');
+}
+
+// 'of equal standing' is not in the facts.
+function stripEqualStanding(text) {
+  return String(text || '').replace(/\s+of equal (?:standing|footing|status)\b/gi, '');
 }
 
 async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
@@ -756,9 +807,12 @@ exports.handler = async function (event) {
     }
     const haveSpin = results[3].ok || strategyQs.length > 0;
 
-    // Clean-up applied to every written section: no mention of internal rules, no price statements.
+    // Clean-up applied to every written section: no mention of internal rules, no price statements, no stated company age,
+    // no opinion put in the referrer's mouth, no 'equal standing', ordinary spaces only.
     const removedPrice = [];
-    const clean = (t) => stripPriceStatements(stripRuleMentions(t), removedPrice);
+    const foundedYear = findFoundedYear(confirmed_facts);
+    const refFirst = String(generationProspect.referred_by || prospect.referred_by || '').trim().split(/[\s,(]+/)[0];
+    const clean = (t) => fixSpaces(stripEqualStanding(stripReferrerOpinion(fixCompanyAge(stripPriceStatements(stripRuleMentions(t), removedPrice), foundedYear), refFirst)));
 
     // BUILD 49: the research facts are no longer copied into this tab; they stay on the report row and the app shows them as the Annexure.
     const detailed = [
