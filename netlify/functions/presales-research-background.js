@@ -1,5 +1,10 @@
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 94.4 (3 Dec 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94.5 (3 Dec 2026). Newest entry first below.
+// BUILD 94.5 | 2026-12-03: FIXES FROM THREE FRESH REPORTS (Metamorphick, Beratung, Physicswallah). (1) EMPTY LABELS: a label line ('Sponsored Initiatives:', 'Publicly Stated
+// Initiatives:') with nothing under it is dropped. (2) ECHOED CHECKLISTS: when a topic found nothing, the AI sometimes lists what it looked for as bullets ('Shareholding structure
+// or percentage ownership...', 'Any competitor overtaking the company'), which then showed as findings. A topic whose bullets all carry no figure, no date, no source, no bracket and no
+// proper name is now treated as 'nothing found' and goes into the one 'Not found' line. (3) The consistency check no longer flags figures for different years, ranges for different
+// years, or a time span stated as of different dates; it does flag a profit in one place and a loss in another for the same period.
 // BUILD 94.4 | 2026-12-03: NARRATION FILTER NOW WORKS ON CITATION-SPLIT TEXT. Found by reproducing it: when the search's citations split a bullet, the
 // bullet marker stood alone on its line ('-' then the text on the next line). The narration filter only counts lines of the form '- text' as
 // bullets, so it found fewer than two and did nothing; the narration ('I have successfully verified...', 'I need to do one more search...',
@@ -335,6 +340,42 @@ function onlyBullets(t) {
   });
   return out.join('\n').trim();
 }
+// BUILD 94.5: a 'Label:' line with nothing under it (the last line, or followed only by another label) is removed.
+function dropEmptyLabels(t) {
+  const isLabel = (ln) => /^[^•\-*\s#|][^\n]{0,90}:\s*$/.test(ln.trim()) && !/^\s*[•\-*]/.test(ln);
+  let lines = String(t || '').split('\n');
+  for (let pass = 0; pass < 3; pass++) {
+    const kept = [];
+    for (let i = 0; i < lines.length; i++) {
+      if (isLabel(lines[i])) {
+        let j = i + 1;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (j >= lines.length || isLabel(lines[j])) continue;
+      }
+      kept.push(lines[i]);
+    }
+    if (kept.length === lines.length) break;
+    lines = kept;
+  }
+  return lines.join('\n');
+}
+// BUILD 94.5: bullets that are only a list of what was looked for ('Funding rounds with dates, amounts or investment percentages') are not findings:
+// three or more bullets, none with a figure, a bracket, a link, or a proper name inside the sentence.
+function isEchoedChecklist(text) {
+  const lines = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const bullets = lines.filter((l) => /^[•\-*]\s+\S/.test(l));
+  if (bullets.length < 3) return false;
+  const others = lines.filter((l) => !/^[•\-*]\s+\S/.test(l) && !/^[^•\-*\s#|][^\n]{0,90}:$/.test(l));
+  if (others.length) return false;
+  return bullets.every((b) => {
+    const x = b.replace(/^[•\-*]\s+/, '');
+    if (x.length > 160) return false;
+    if (/\d|\(|https?:|@|"|“|;\s*[A-Z]/.test(x)) return false;
+    if (/(?:[a-z,]\s)[A-Z][a-zA-Z]+/.test(x)) return false; // a capitalised name in the middle of the sentence
+    if (/\b(?:per|according to|reported|states?|stated|confirmed)\b/i.test(x)) return false;
+    return true;
+  });
+}
 function cleanTopicText(t) {
   t = fixSpaces(t);
   // Drop the model's narration lines ("I'll search for ...", "Based on my search, here are...") that sit before the facts.
@@ -363,6 +404,7 @@ function cleanTopicText(t) {
   }
   out = dropNarration(joined.join('\n')); // BUILD 94.4: second pass, now that split bullets are whole
   out = out.split('\n').map(stripInterpretation).join('\n').replace(/[ \t]+([,;.])/g, '$1');
+  out = dropEmptyLabels(out); // BUILD 94.5
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 // 'confirmed' | 'nothing' | 'unverified' | 'failed'
@@ -375,6 +417,7 @@ function classifyTopic(sec) {
   if (NOTHING_RE.test(t)) return 'nothing';
   if (ASKING_RE.test(t)) return 'nothing';
   if (t.replace(/\s+/g, ' ').trim().length < 25) return 'nothing';
+  if (isEchoedChecklist(t)) return 'nothing'; // BUILD 94.5
   return 'confirmed';
 }
 
@@ -772,7 +815,7 @@ async function checkConsistency(factsText) {
     if (body.length < 400) return { text: '' };
     const res = await callClaude({
       model: 'claude-haiku-4-5-20251001',
-      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Never compare a figure about one person with a figure about another person or about a group (for example one founder's years of experience against the experience stated for the other founders). Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears, and nothing else: no introduction, no closing remark, no sentence after the last bullet. If you find nothing doubtful, reply with only: NONE`,
+      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Never compare a figure about one person with a figure about another person or about a group (for example one founder's years of experience against the experience stated for the other founders). Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Figures for DIFFERENT financial years or periods are not an inconsistency, a revenue range for one year beside a different range for another year is not one, and a length of time (tenure, age of the company) stated 'as of' two different dates is not one: flag only two different values for the SAME year, period or date. DO flag a figure that is a profit in one place and a loss in another for the same period. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears, and nothing else: no introduction, no closing remark, no sentence after the last bullet. If you find nothing doubtful, reply with only: NONE`,
       messages: [{ role: 'user', content: body }],
       max_tokens: 600
     });
