@@ -1,4 +1,12 @@
 // PREPDO — presales-generate-background.js
+// BUILD 51 | 2026-12-03 (ships in the Build 94.4 package): FIXES FROM THE THIRD METAMORPHICK PLAN (v7). (1) A founder's past employers: the plan listed
+// 'Bentley Systems, GE Water and Siemens' for all three founders although Siemens appears in the facts only as a partner; new rule 11 (an employer only if the
+// facts name it as that person's employer; a partner or client is not an employer; backgrounds of different people are not merged). (2) The referrer's
+// MOTIVES are now removed too ('Vijay's decision to refer ... says something about the confidence he has placed in the programme', 'a mild resistance from
+// whatever Vijay shared'): a clause-level code step, plus rule 10 widened. (3) 'long equal tenure' (the registry shows different start dates): 'equal' is
+// removed before tenure/experience/partners. (4) SPIN: a strategy 'question' that is not a question (a lowercase fragment with no question mark) is
+// dropped instead of being listed with a back-link. (5) Rule 12: a fact marked '(single source)', or one that names no source, is asked about openly in
+// a question or script, never stated as fact ('Some of your engineers have moved on...').
 // BUILD 50 | 2026-12-03 (ships in the Build 94.2 package): FIXES FROM THE SECOND METAMORPHICK PLAN. (1) COMPANY AGE: the plan said 'roughly seven to eight
 // years old' for a company founded in 2017 (the AI's own arithmetic, wrong, and spoken to the prospect). A new rule forbids stating an age, and a code
 // step turns any 'N years old' / 'N years in,' into 'founded in YYYY' when the facts give the founding year. (2) REFERRER'S OPINION: lines saying
@@ -231,7 +239,9 @@ const GROUNDING_RULES = `GROUNDING RULES (these override any wish to sound more 
 7. Never state a price, fee, rate or per-person cost, and never work out a total from one. If the meeting may reach price, say only that it is to be handled in the meeting.
 8. Do not invent relationships or comparisons: no 'equal' founders or partners unless the facts say so; no comparison with other clients or companies ('companies like X at a similar stage') unless the sales context says so for that very kind of company; never say what a referrer or any other person said or thought unless the facts or the prospect record say so.
 9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples, ages). Never state how old a company is or how many years it has been in business: say 'founded in 2017' (or whatever year the facts give) instead.
-10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing or equal partners unless the facts state their shareholdings.`;
+10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing, of equal tenure or equal partners unless the facts state their shareholdings and dates. Do not guess what the referrer told the prospect, never assume the prospect already holds an impression, expectation or resistance because of the referral, and never explain why the referrer chose to refer ('Vijay's decision to refer us says something about his confidence in the programme').
+11. Say that a person worked or has experience at an organisation ONLY if the facts name it as an employer of THAT person. A partner, vendor, client or other organisation that merely appears in the facts (for example a technology partner) is not an employer. Do not merge the backgrounds of different people into one list.
+12. A fact marked '(single source)', or one that names no source, must never be stated to the prospect as fact inside a question or a calling script. Ask about it openly instead ('Have you seen any change in how long engineers stay?'), never 'Some of your engineers have moved on'.`;
 
 function buildProspectBlock(prospect, confirmed_facts) {
   const secondContact = prospect.prospect_name_2
@@ -301,6 +311,7 @@ function parseStrategyQuestions(text) {
     if (m) {
       let cat = m[1].toUpperCase();
       const q = m[2].replace(/^["'“]|["'”]$/g, '').trim();
+      if (!/\?/.test(q) || /^[a-z]/.test(q)) return; // BUILD 51: only real questions; a fragment such as 'how delivery is structured, how projects are staffed' is dropped
       // a bridging 'if we could..., what would that mean/result in/be worth' question is Need-Payoff, not Implication
       if (cat === 'I' && /\b(if we (could|were able)|if this (were|was) (solved|addressed)|if that (were|was) (solved|addressed))\b/i.test(q) && /\bwhat would (that|this|it)\b/i.test(q)) cat = 'N';
       out.push({ cat, q, heading: m[3].replace(/^#+\s*/, '').trim() });
@@ -317,7 +328,7 @@ function strategyTag(heading) {
 
 function normQ(t) { return String(t || '').toLowerCase().replace(/\((?:from )?strategy:[^)]*\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
 
-// Guarantees the back-link: every strategy question is in the SPIN lists, tagged '(Strategy: heading)'.
+// Guarantees the back-link: every strategy question is in the SPIN lists, tagged '(from Strategy: heading)'.
 function ensureStrategyQuestions(spinSections, qs) {
   const out = Object.assign({}, spinSections);
   (qs || []).forEach((item) => {
@@ -445,7 +456,40 @@ function stripReferrerOpinion(text, first) {
 
 // 'of equal standing' is not in the facts.
 function stripEqualStanding(text) {
-  return String(text || '').replace(/\s+of equal (?:standing|footing|status)\b/gi, '');
+  return String(text || '').replace(/\s+of equal (?:standing|footing|status)\b/gi, '').replace(/\bequal\s+(tenure|experience|stakes?|partners?|co-?founders?)\b/gi, '$1');
+}
+
+// BUILD 51: the referrer's MOTIVES and guessed influence are not facts either. A clause such as ', and Vijay's decision to refer ... says something about the
+// confidence he has placed in the programme' or '... from whatever Vijay shared' is removed; if it is the whole sentence the sentence goes.
+function stripReferrerInference(text, first) {
+  const nm = String(first || '').replace(/[^A-Za-z\u00C0-\u024F'-]/g, '');
+  if (!nm) return String(text || '');
+  const POSS = new RegExp('\\b' + nm + "(?:'|\u2019)s\\s+(?:decision|choice|view|opinion|impression|confidence|judge?ment|endorsement|recommendation|reasons?|motives?|willingness|experience of|faith)\\b", 'i');
+  const SAID = new RegExp('\\b(?:whatever|anything|what|how much)\\s+(?:\\w+\\s+){0,2}?' + nm + '\\s+(?:has\\s+)?(?:shared|said|told|mentioned|felt|thought|passed on|relayed)\\b', 'i');
+  const hit = (x) => POSS.test(x) || SAID.test(x);
+  return String(text || '').split('\n').map((ln) => {
+    if (!hit(ln)) return ln;
+    const lead = ln.match(/^(\s*(?:[-\u2022*]\s+|\d+[.)]\s+)?)([\s\S]*)$/);
+    const sents = lead[2].split(/(?<=[.!?])\s+(?=[A-Z"\u201C])/);
+    const out = [];
+    sents.forEach((sn) => {
+      if (!hit(sn)) { out.push(sn); return; }
+      const m = POSS.exec(sn) || SAID.exec(sn);
+      const idx = m.index;
+      const sepRe = /[,;:\u2014\u2013]\s+(?:(?:and|but|so|which|while|because)\s+)?/g;
+      let sepStart = -1, x;
+      while ((x = sepRe.exec(sn)) && x.index < idx) sepStart = x.index;
+      if (sepStart < 0) return; // the whole sentence is the inference: drop it
+      const rest = sn.slice(idx);
+      const endM = rest.search(/[;.]/);
+      const after = endM < 0 ? '' : rest.slice(endM);
+      let r = sn.slice(0, sepStart) + after;
+      if (!/[.!?;]\s*$/.test(r)) r += '.';
+      out.push(r);
+    });
+    const body = out.join(' ').trim();
+    return body ? lead[1] + body : null; // null: the whole line was the inference, so the line goes
+  }).filter((ln) => ln !== null).join('\n');
 }
 
 async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
@@ -798,7 +842,7 @@ exports.handler = async function (event) {
     if (!results[3].ok) failedParts.push('SPIN Questions');
     if (!results[4].ok) failedParts.push('Calling script');
 
-    // Back-link: every strategy question appears in the SPIN lists, tagged (Strategy: ...).
+    // Back-link: every strategy question appears in the SPIN lists, tagged (from Strategy: ...).
     let spinSections = {};
     if (results[3].ok) {
       spinSections = ensureStrategyQuestions(results[3].sections, strategyQs);
@@ -807,12 +851,11 @@ exports.handler = async function (event) {
     }
     const haveSpin = results[3].ok || strategyQs.length > 0;
 
-    // Clean-up applied to every written section: no mention of internal rules, no price statements, no stated company age,
-    // no opinion put in the referrer's mouth, no 'equal standing', ordinary spaces only.
+    // Clean-up applied to every written section: no mention of internal rules.
     const removedPrice = [];
     const foundedYear = findFoundedYear(confirmed_facts);
     const refFirst = String(generationProspect.referred_by || prospect.referred_by || '').trim().split(/[\s,(]+/)[0];
-    const clean = (t) => fixSpaces(stripEqualStanding(stripReferrerOpinion(fixCompanyAge(stripPriceStatements(stripRuleMentions(t), removedPrice), foundedYear), refFirst)));
+    const clean = (t) => fixSpaces(stripEqualStanding(stripReferrerInference(stripReferrerOpinion(fixCompanyAge(stripPriceStatements(stripRuleMentions(t), removedPrice), foundedYear), refFirst), refFirst)));
 
     // BUILD 49: the research facts are no longer copied into this tab; they stay on the report row and the app shows them as the Annexure.
     const detailed = [
