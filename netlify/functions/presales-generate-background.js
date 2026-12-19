@@ -1,4 +1,12 @@
 // PREPDO — presales-generate-background.js
+// BUILD 53 | 2026-12-19 (ships in the Build 94.6 package): (1) DATE ARITHMETIC IN CODE: a small step lists the dated figures and start dates in the facts, and a
+// program works out every time span, age of a data point, growth amount and growth rate; the AI may quote only those, never calculate its own (a report had said
+// 'roughly nine months' for 21 months, and '9 years' for 10 years 3 months). (2) ONE HEADCOUNT per plan: the best-supported figure from the facts' Headcount section,
+// others only as 'other sources'. (3) 'Numbers to check' no longer flags figures that come from the sales context (the LMI case figures). (4) The Meeting Brief has
+// a new 'Their goals, and where they are behind' part, every bullet graded STATED BY THE COMPANY / MEASURED, BUT NOT ABOUT THIS UNIT / OUR INFERENCE; an inference
+// is never called a gap. (5) Evidence about another business unit is never the basis of a buying motive. (6) The call opener is built from a priority the company
+// itself has stated, in its own words with the place it was read. (7) SPIN questions are written to the contact in the second person, with no repeats: duplicates are
+// dropped in code and a question that names the contact is rewritten. (8) The optional division is passed to the writing steps.
 // BUILD 52 | 2026-12-03 (ships in the Build 94.5 package): FIXES FROM THREE FRESH PLANS (Metamorphick v9, Beratung v4, Physicswallah v3). (1) BUYING MOTIVES: the strategy and the
 // Brief give up to three, strongest first, each tied to a fact; never invented to reach three; a weak one ends with 'Caution: weak basis' and the reason; tips on how to talk to the
 // person are not motives. (2) SPIN CATEGORIES: one plain guideline (Situation = context; Problem = challenges, pain points, gains not happening; Implication = what follows if the problem
@@ -248,11 +256,15 @@ const GROUNDING_RULES = `GROUNDING RULES (these override any wish to sound more 
 6. Items listed under 'Check these' in the facts are doubtful. Do not state them as facts anywhere, not in the one-line summary, not in 'What we know', not in the hypotheses, not as a premise inside a question put to the prospect (for example, do not write 'as you have doubled in headcount' if the headcount is under 'Check these'). They may appear only as something to confirm in the meeting.
 7. Never state a price, fee, rate or per-person cost, and never work out a total from one. If the meeting may reach price, say only that it is to be handled in the meeting.
 8. Do not invent relationships or comparisons: no 'equal' founders or partners unless the facts say so; no comparison with other clients or companies ('companies like X at a similar stage') unless the sales context says so for that very kind of company; never say what a referrer or any other person said or thought unless the facts or the prospect record say so.
-9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples, ages). Never state how old a company is or how many years it has been in business: say 'founded in 2017' (or whatever year the facts give) instead.
+9. Do not do arithmetic on figures from the facts to produce new ones (growth rates, totals, multiples, ages, time spans). When you need a time span, the age of a figure, a growth amount or a growth rate, use ONLY the figures in the block 'CALCULATED BY THE SYSTEM' in the facts, quoted exactly; if the block does not give it, do not state it. Never state how old a company is or how many years it has been in business: say 'founded in 2017' (or whatever year the facts give) instead.
 10. Never say what the referrer, or anyone else, thought, felt, found or recommended ('Vijay found the programme valuable', 'Vijay thought it worth a conversation'). You may say who made the introduction, and anything the Notes or the Referred by line states as a fact (for example that the referrer completed a programme). Never describe founders, directors or partners as equal, of equal standing, of equal tenure or equal partners unless the facts state their shareholdings and dates. Do not guess what the referrer told the prospect, never assume the prospect already holds an impression, expectation or resistance because of the referral (do not write that he 'already holds', 'comes in with' or 'has' a positive impression or baseline awareness; say only that it is worth asking what he already knows), and never explain why the referrer chose to refer ('Vijay's decision to refer us says something about his confidence in the programme').
 11. Say that a person worked or has experience at an organisation ONLY if the facts name it as an employer of THAT person. A partner, vendor, client or other organisation that merely appears in the facts (for example a technology partner) is not an employer. Do not merge the backgrounds of different people into one list.
 12. A fact marked '(single source)', or one that names no source, must never be stated to the prospect as fact inside a question or a calling script. Ask about it openly instead ('Have you seen any change in how long engineers stay?'), never 'Some of your engineers have moved on'. A client, customer or relationship that the facts give only as 'inferred from employee data' (or in similar words) is not confirmed: do not write 'a client like X' or 'your work with X' as if it were fact; ask openly whether they work with X.
-13. Growth and recency: never say a figure 'doubled', 'tripled' or 'more than doubled', and never give a growth multiple or rate, unless the facts contain both figures with their dates. Name the date of any evidence ('hired in 2024', 'as of March 2024'); never describe dated evidence as if it were current ('actively recruiting', 'just listed'). Count countries, offices and places exactly as the facts list them (five countries is five, not 'four').`;
+13. Growth and recency: never say a figure 'doubled', 'tripled' or 'more than doubled', and never give a growth multiple or rate, unless the facts contain both figures with their dates. Name the date of any evidence ('hired in 2024', 'as of March 2024'); never describe dated evidence as if it were current ('actively recruiting', 'just listed'). Count countries, offices and places exactly as the facts list them (five countries is five, not 'four').
+14. OTHER BUSINESS UNITS: evidence that belongs to a different business unit, segment, subsidiary or the group as a whole (not the unit the contact works in) may be mentioned as context, labelled 'different business unit', but must never be the basis of a buying motive and never be described as something this contact is accountable for. If the contact's own unit is not clear from the facts, say so before using unit-level evidence.
+15. HEADCOUNT: state ONE headcount in the whole plan: the best-supported figure in the facts' 'Headcount' section (its 'Working range' line), with its source and date. Mention a different figure only as 'other sources give ...'. Never use one figure in one place and another elsewhere.
+16. Put the date next to every statement or quote from a company leader, report or call ('In June 2024 the CEO said ...'), so dated evidence is never read as current.
+17. If the facts' 'Ownership change check' lists an acquisition, merger, rebrand or change of parent, say so in 'What we know', and treat what the new owner wants as an open question. If the facts' 'Contact's role check' shows a different title or unit from the one entered, use the entered one in the plan and add one bullet to the assumptions to confirm it.`;
 
 function buildProspectBlock(prospect, confirmed_facts) {
   const secondContact = prospect.prospect_name_2
@@ -261,7 +273,7 @@ function buildProspectBlock(prospect, confirmed_facts) {
   return `PROSPECT DETAILS
 Company: ${prospect.company_name}
 Website: ${prospect.company_website || '(not provided)'}
-Contact: ${prospect.prospect_name || '(not provided)'}, role: ${prospect.position || '(unknown)'}
+Contact: ${prospect.prospect_name || '(not provided)'}, role: ${prospect.position || '(unknown)'}${prospect.division ? `\nDivision / business unit of the meeting: ${prospect.division}` : ''}
 LinkedIn: ${prospect.linkedin_url || '(not provided)'}${secondContact}
 Referred by: ${prospect.referred_by || '(not specified)'}
 Meeting objective: ${prospect.meeting_objective || '(not specified)'}
@@ -413,6 +425,190 @@ function ensureStrategyQuestions(spinSections, qs) {
     }
   });
   return out;
+}
+
+
+// ---------- BUILD 53: date arithmetic and SPIN question clean-up, done in code ----------
+const DER_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function parseYm(v) {
+  const m = String(v == null ? '' : v).trim().match(/^(\d{4})(?:-(\d{1,2}))?(?:-(\d{1,2}))?$/);
+  if (!m) return null;
+  const y = parseInt(m[1], 10); const mo = m[2] ? parseInt(m[2], 10) : null;
+  if (y < 1900 || y > 2100) return null;
+  if (mo !== null && (mo < 1 || mo > 12)) return null;
+  return { y, m: mo };
+}
+function ymMonthsBetween(a, b) { return (b.y - a.y) * 12 + ((b.m || 1) - (a.m || 1)); }
+function ymLabel(d) { return d.m ? DER_MON[d.m - 1] + ' ' + d.y : String(d.y); }
+function spanWords(months) {
+  const y = Math.floor(months / 12); const m = months % 12;
+  const bits = [];
+  if (y) bits.push(y + (y === 1 ? ' year' : ' years'));
+  if (m || !y) bits.push(m + (m === 1 ? ' month' : ' months'));
+  return bits.join(' ');
+}
+function derNum(n) { return Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-US') : String(Math.round(n * 100) / 100); }
+function derClean(x, max) { return String(x == null ? '' : x).replace(/\s+/g, ' ').replace(/[*_`#]/g, '').trim().slice(0, max || 100); }
+function parseJsonArrayLoose(text) {
+  const t = String(text || ''); const a = t.indexOf('['); const b = t.lastIndexOf(']');
+  if (a < 0 || b <= a) return [];
+  try { const v = JSON.parse(t.slice(a, b + 1)); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+
+// items: [{kind:'series', series, value, unit, as_of, where} | {kind:'start', what, as_of, where}]. Returns lines of text; every figure is worked out here.
+function buildDerivedLines(items, now) {
+  const today = now instanceof Date ? now : new Date();
+  const nowYm = { y: today.getUTCFullYear(), m: today.getUTCMonth() + 1 };
+  const lines = [];
+  const series = new Map();
+  for (const it of (Array.isArray(items) ? items : [])) {
+    if (!it || typeof it !== 'object') continue;
+    const when = parseYm(it.as_of);
+    if (!when) continue;
+    if (String(it.kind).toLowerCase() === 'start') {
+      const what = derClean(it.what, 110); if (!what) continue;
+      if (ymMonthsBetween(when, nowYm) < 0) continue;
+      if (when.m) lines.push(`${what}: since ${ymLabel(when)}, which is ${spanWords(ymMonthsBetween(when, nowYm))} up to ${ymLabel(nowYm)} (calculated)`);
+      else lines.push(`${what}: since ${when.y} (only the year is given), about ${nowYm.y - when.y} years up to ${nowYm.y} (calculated, approximate)`);
+    } else if (String(it.kind).toLowerCase() === 'series') {
+      const v = typeof it.value === 'number' ? it.value : parseFloat(String(it.value == null ? '' : it.value).replace(/,/g, ''));
+      if (!Number.isFinite(v)) continue;
+      const key = derClean(it.series, 90).toLowerCase(); if (!key) continue;
+      if (!series.has(key)) series.set(key, { name: derClean(it.series, 90), unit: derClean(it.unit, 30), pts: [] });
+      series.get(key).pts.push({ v, when });
+    }
+  }
+  series.forEach((sr) => {
+    const byDate = new Map(); let clash = false;
+    sr.pts.forEach((pt) => { const k = ymLabel(pt.when); if (byDate.has(k) && byDate.get(k).v !== pt.v) clash = true; byDate.set(k, pt); });
+    if (clash) return; // two different values for one date: a conflict for 'Check these', not something to calculate on
+    const pts = [...byDate.values()].sort((a, b) => (a.when.y * 12 + (a.when.m || 1)) - (b.when.y * 12 + (b.when.m || 1)));
+    const u = sr.unit ? ' ' + sr.unit : '';
+    const pair = (a, b) => {
+      const yearOnly = !a.when.m || !b.when.m;
+      const gap = yearOnly ? `${b.when.y - a.when.y} years apart (year-only dates, approximate)` : `${spanWords(ymMonthsBetween(a.when, b.when))}${ymMonthsBetween(a.when, b.when) >= 12 ? ' (' + ymMonthsBetween(a.when, b.when) + ' months in all)' : ''} apart`;
+      const d = b.v - a.v;
+      const pct = a.v ? ` (${d >= 0 ? '+' : ''}${Math.round(d / Math.abs(a.v) * 1000) / 10}%)` : '';
+      return `${sr.name}: ${derNum(a.v)}${u} (${ymLabel(a.when)}) to ${derNum(b.v)}${u} (${ymLabel(b.when)}) = ${gap}; change ${d >= 0 ? '+' : ''}${derNum(d)}${u}${pct} (calculated)`;
+    };
+    if (pts.length >= 2) {
+      lines.push(pair(pts[0], pts[pts.length - 1]));
+      if (pts.length >= 3) lines.push(pair(pts[pts.length - 2], pts[pts.length - 1]));
+    }
+    const last = pts[pts.length - 1];
+    if (last.when.m) {
+      const age = ymMonthsBetween(last.when, nowYm);
+      if (age >= 0) lines.push(`${sr.name}: the latest dated figure, ${derNum(last.v)}${u}, is as of ${ymLabel(last.when)}, which is ${spanWords(age)} before ${ymLabel(nowYm)} (calculated)`);
+    }
+  });
+  return lines.slice(0, 14);
+}
+
+function derivedBlockText(lines, now) {
+  const iso = (now instanceof Date ? now : new Date()).toISOString().slice(0, 10);
+  const head = `CALCULATED BY THE SYSTEM (worked out by a program from the dated facts above; today is ${iso}). Use these exactly when you need a time span, the age of a figure, a growth amount or a growth rate. Do not work out any other.`;
+  if (!lines.length) return `\n\n${head}\n(None. No dated figures or start dates were found, so state no time span, age or growth figure.)`;
+  return `\n\n${head}\n${lines.map((l) => '- ' + l).join('\n')}`;
+}
+
+async function buildDerivedBlock(confirmed_facts, now) {
+  const when = now instanceof Date ? now : new Date();
+  try {
+    const body = String(confirmed_facts || '').slice(0, 16000);
+    const res = await callClaude({
+      model: 'claude-haiku-4-5-20251001',
+      system: `You list DATED FIGURES from research facts as data. Use ONLY what the text says. Do NOT calculate, convert or round anything: a program does the arithmetic.
+Reply with ONLY a JSON array (no other text) whose elements are:
+{"kind":"series","series":"headcount - whole company","value":76,"unit":"employees","as_of":"2024-10","where":"source as written"}
+{"kind":"start","what":"Jane Doe, CEO, joined the company","as_of":"2016-09","where":"source as written"}
+Rules: include only entries whose date is written in the text (at least a year); as_of is YYYY-MM or YYYY. value is a plain number, without commas, in the unit the text uses. Give the SAME series name to the same measure of the same entity (so the program can compare them), and a different name for a different entity, unit or measure (revenue in crore and revenue in lakh are different series; the whole company and one division are different series). Use 'start' for a founding, joining, appointment or tenure start date. At most 25 entries. If there are none reply: []`,
+      messages: [{ role: 'user', content: body }],
+      max_tokens: 1500
+    });
+    const lines = buildDerivedLines(parseJsonArrayLoose(extractText(res)), when);
+    return { block: derivedBlockText(lines, when), usage: res.usage, model: res.model };
+  } catch (e) {
+    return { block: derivedBlockText([], when), usage: null };
+  }
+}
+
+// Drops repeated SPIN questions (keeping one tagged '(Strategy: ...)' in preference) and returns the sections.
+function dedupeSpin(sections) {
+  const out = Object.assign({}, sections);
+  const owner = new Map(); // key -> { cat, idx, tagged }
+  const lineSets = {};
+  const order = ['S', 'P', 'I', 'N', 'C'];
+  order.forEach((cat) => { lineSets[cat] = String(out[CAT_TO_KEY[cat]] || '').split('\n'); });
+  const drop = {}; order.forEach((cat) => { drop[cat] = new Set(); });
+  order.forEach((cat) => {
+    lineSets[cat].forEach((ln, idx) => {
+      if (!/^\s*[-•*]\s+\S/.test(ln)) return;
+      const k = normQ(ln).slice(0, 60);
+      if (k.length < 14) return;
+      const tagged = /\((?:from )?strategy:/i.test(ln);
+      if (!owner.has(k)) { owner.set(k, { cat, idx, tagged }); return; }
+      const prev = owner.get(k);
+      if (tagged && !prev.tagged) { drop[prev.cat].add(prev.idx); owner.set(k, { cat, idx, tagged }); } else { drop[cat].add(idx); }
+    });
+  });
+  order.forEach((cat) => {
+    if (!drop[cat].size) return;
+    out[CAT_TO_KEY[cat]] = lineSets[cat].filter((_, i) => !drop[cat].has(i)).join('\n');
+  });
+  return out;
+}
+
+function contactNameRegex(prospect) {
+  const stop = new Set(['mr', 'mrs', 'ms', 'dr', 'shri', 'smt', 'the', 'and']);
+  const toks = [];
+  [prospect && prospect.prospect_name, prospect && prospect.prospect_name_2].forEach((n) => {
+    String(n || '').split(/[\s.,]+/).forEach((t) => { const x = t.trim(); if (x.length >= 3 && !stop.has(x.toLowerCase())) toks.push(x.replace(/[^A-Za-z\u00C0-\u024F'-]/g, '')); });
+  });
+  const uniq = [...new Set(toks.filter(Boolean))];
+  if (!uniq.length) return null;
+  return new RegExp("\\b(" + uniq.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ")(?:'s|\u2019s)?\\b", 'i');
+}
+
+// A question that names the contact is rewritten to the second person (one small call, only when needed); original kept if the rewrite fails a check.
+async function rewriteThirdPerson(sections, prospect) {
+  const re = contactNameRegex(prospect);
+  const result = { sections, usage: null, model: null, rewritten: 0 };
+  if (!re) return result;
+  const flagged = [];
+  Object.keys(CAT_TO_KEY).forEach((cat) => {
+    const key = CAT_TO_KEY[cat];
+    String(sections[key] || '').split('\n').forEach((ln, idx) => {
+      if (/^\s*[-•*]\s+\S/.test(ln) && re.test(ln.replace(/\((?:from )?strategy:[^)]*\)/gi, ''))) flagged.push({ key, idx, ln });
+    });
+  });
+  if (!flagged.length || flagged.length > 14) return result;
+  try {
+    const stripTag = (ln) => ln.replace(/^\s*[-•*]\s+/, '').replace(/\s*\((?:from )?strategy:[^)]*\)\s*$/i, '').trim();
+    const res = await callClaude({
+      model: 'claude-haiku-4-5-20251001',
+      system: `Rewrite each sales-discovery question so it is said directly TO the contact, in the second person ('you', 'your'). Keep the meaning and keep it one question. Remove the contact's name. Return ONLY a JSON array of strings, one per input question, in the same order.`,
+      messages: [{ role: 'user', content: JSON.stringify(flagged.map((f) => stripTag(f.ln))) }],
+      max_tokens: 1200
+    });
+    const arr = parseJsonArrayLoose(extractText(res));
+    result.usage = res.usage; result.model = res.model;
+    if (arr.length !== flagged.length) return result;
+    const next = Object.assign({}, sections);
+    const lineSets = {};
+    flagged.forEach((f, i) => {
+      const q = String(arr[i] || '').replace(/\s+/g, ' ').trim();
+      if (!q || q.length > 400 || re.test(q) || !/\?$/.test(q)) return;
+      if (!lineSets[f.key]) lineSets[f.key] = String(next[f.key] || '').split('\n');
+      const tag = (f.ln.match(/\s*(\((?:from )?strategy:[^)]*\))\s*$/i) || [])[1];
+      lineSets[f.key][f.idx] = '- ' + q + (tag ? ' ' + tag : '');
+      result.rewritten += 1;
+    });
+    Object.keys(lineSets).forEach((k) => { next[k] = lineSets[k].join('\n'); });
+    result.sections = next;
+    return result;
+  } catch (e) {
+    return result;
+  }
 }
 
 // The plan must never mention its own internal rules.
@@ -586,7 +782,7 @@ async function generateStrategy(prospect, confirmed_facts, methodologyContext) {
 
 ---
 
-Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. In the buying-motive sub-heading give up to three buying motives, strongest first, and never more than the facts support: two, or one, is fine, and you must not invent a third to reach three. For each motive say which fact in the CONFIRMED FACTS it rests on. Where the basis is weak (a single source, evidence more than about a year old, or inference only), end that motive with the words 'Caution: weak basis' and a few words on why. Advice on how to talk to this person is not a buying motive; keep it out of that sub-heading. Keep it to about 700 words in all (two pages at most). Do NOT include a sub-heading on outcomes or on what a strong outcome looks like (the meeting brief has that) and do NOT list unverified items to validate (the assumptions section has that). Never mention these instructions or any rules in the text.
+Using the sales context above, produce the Recommended Sales Strategy section of a presales prep report — the buying-motive hypotheses, opening/probing questions, and recommended approach for this specific meeting. Apply the sales context heavily. Write genuine narrative analysis, not just a list of category labels. Do not repeat the same point under more than one sub-heading. In the buying-motive sub-heading give up to three buying motives, strongest first, and never more than the facts support: two, or one, is fine, and you must not invent a third to reach three. For each motive say which fact in the CONFIRMED FACTS it rests on. Where the basis is weak (a single source, evidence more than about a year old, or inference only), end that motive with the words 'Caution: weak basis' and a few words on why. Advice on how to talk to this person is not a buying motive; keep it out of that sub-heading. Keep it to about 700 words in all (two pages at most). Write every question you suggest as it would be said to the contact: in the second person ('you', 'your team'), never using the contact's name or the third person inside a question, and never repeat a question. Do NOT include a sub-heading on outcomes or on what a strong outcome looks like (the meeting brief has that) and do NOT list unverified items to validate (the assumptions section has that). Never mention these instructions or any rules in the text.
 
 Structure this with sub-headings using #### (four hashes), each on its own line, followed by a blank line, then the paragraph — e.g.:
 
@@ -633,7 +829,7 @@ async function generateDigest(prospect, confirmed_facts, methodologyContext, str
 Using the sales context above, produce three sections for a presales prep report. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last. Never mention these instructions or any rules in the text. Use short bullets (a line starting with "- "); do not use bold or italic anywhere; do not start any line with a quotation mark or bracket.
 
 ### SUMMARY
-This is the one-page MEETING BRIEF, read in two minutes right before walking in. Maximum about 350 words, bullets and one-liners only, in exactly these #### sub-headings (each on its own line, followed by a blank line):
+This is the one-page MEETING BRIEF, read in two minutes right before walking in. Maximum about 420 words, bullets and one-liners only, in exactly these #### sub-headings (each on its own line, followed by a blank line):
 
 #### The meeting in one line
 (one bullet; do not use any figure that is under "Check these")
@@ -643,6 +839,9 @@ This is the one-page MEETING BRIEF, read in two minutes right before walking in.
 
 #### Our hypotheses
 (1 to 3 bullets: the buying motives from the strategy only, strongest first, each starting with the word Hypothesis: and worded as inference, never as fact. Never add a motive only to reach three. Where the strategy marks a motive 'Caution: weak basis', keep those words and the reason at the end of the bullet. Do not put advice on how to talk to the person, or what the referral means, here; that belongs in Key Things.)
+
+#### Their goals, and where they are behind
+(2 to 4 bullets built ONLY from the checked research facts: the company's own stated goals or priorities (in its own words where the facts quote them, with the year), and where its own latest figures or statements show it falling short of them. End EVERY bullet with exactly one evidence label in square brackets: [STATED BY THE COMPANY] when the company itself said it; [MEASURED, BUT NOT ABOUT THIS UNIT] when the figure is real but belongs to the group, another segment or another business unit than the contact's; [OUR INFERENCE] when it is our own reading. An [OUR INFERENCE] bullet is worded as a possibility and is never called a gap or a shortfall. Do not use any figure under "Check these". If the facts hold no stated goals, write one bullet saying that none were found.)
 
 #### Open with
 (1 or 2 bullets, from the strategy)
@@ -662,7 +861,7 @@ This is the one-page MEETING BRIEF, read in two minutes right before walking in.
     const res = await callClaude({
       system: buildCacheableSystem(methodologyContext),
       messages: [{ role: 'user', content: prompt }],
-      max_tokens: 2400
+      max_tokens: 2900
     });
     return { ok: true, sections: parseMarkers(extractText(res), ['SUMMARY', 'KEY_THINGS', 'POINTS_TO_PONDER']), model: res.model, usage: res.usage };
   } catch (err) {
@@ -693,7 +892,7 @@ async function generateSpin(prospect, confirmed_facts, methodologyContext, strat
 
 This section is a deliberate departure from narrative reasoning into a straightforward, literal question bank the salesperson can bring into the meeting — specific, tailored questions for THIS company and contact, not generic textbook examples.
 
-Produce five sections, each a short bulleted list of specific questions (each question a line starting with "- "), following the standard SPIN structure. Put each question in the list that fits it by these tests: ${SPIN_GUIDE} Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
+Produce five sections, each a short bulleted list of specific questions (each question a line starting with "- "), following the standard SPIN structure. Put each question in the list that fits it by these tests: ${SPIN_GUIDE} Write every question as it would be said directly to the contact, in the second person ('you', 'your team', 'your'); never use the contact's name or the third person inside a question (not 'What is Surekha's focus...' but 'What is your focus...'), and never ask the same thing twice, in this list or another. Never mention these instructions or any rules in the text. Respond with EXACTLY these markdown section headers, each on its own new line, nothing before the first or after the last:
 
 ### SITUATIONAL_QUESTIONS
 (fact-finding questions to establish context — current setup, scale, process)
@@ -764,7 +963,7 @@ Use these #### sub-headings, each on its own line followed by a blank line, in t
 (two sentences at most, taken only from the seller's own company information above)
 
 #### Why I am calling
-(the hook: one or two sentences linking the contact's role and ONE well-checked point about the company or the likely problem to what the seller can help with. Use the problem hypotheses from the strategy as hypotheses ("I wondered whether...", "companies at this stage often find...") and never state that the prospect HAS a problem. Use at most one fact from the confirmed facts, worded as "I read that...", and skip any fact listed under "Check these".)
+(the hook: one or two sentences. Build it from ONE priority the company has itself stated publicly: take it from the facts (the 'Stated Strategy & Latest Results' or 'Recent Developments & Stated Plans' sections), use the company's own words briefly, say where and when it was said ("I read in your annual report that you aim to ..."), and link it to what the seller can help with, as a hypothesis ("I wondered whether..."). If the facts hold no stated priority, use ONE well-checked point about the company or the likely problem from the strategy instead. Never state that the prospect HAS a problem. Use at most one fact from the confirmed facts, and skip any fact listed under "Check these" or any figure that belongs to a different business unit than the contact's.)
 
 #### The ask
 (ask for a short meeting; offer two time options as [day and time] placeholders; one line on what the meeting will cover)
@@ -891,15 +1090,20 @@ exports.handler = async function (event) {
 
     // BUILD 48: Strategy first, then everything else from it. If the strategy fails the others still run on the facts alone
     // (the old behaviour), so one failed call never loses the whole plan.
-    const strategyResult = await generateStrategy(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT).catch((e) => ({ ok: false, error: e.message }));
+    // BUILD 53: dated figures and start dates are listed by a small step; a program works out every span and growth figure, and the AI may only quote them.
+    const derived = await buildDerivedBlock(confirmed_facts, new Date());
+    const factsForAi = confirmed_facts + derived.block; // never saved back to the report: confirmed_facts below stays exactly as written
+    if (derived.usage) { try { await logApiUsage({ member_id: member.id, report_id, function_name: 'presales-generate-background', action: 'dated_figures', model: derived.model, claudeResponse: { usage: derived.usage } }); } catch (e) { /* cosmetic */ } }
+
+    const strategyResult = await generateStrategy(generationProspect, factsForAi, METHODOLOGY_CONTEXT).catch((e) => ({ ok: false, error: e.message }));
     const strategyText = strategyResult.ok ? (strategyResult.sections.STRATEGY || '') : '';
     const strategyQs = strategyResult.ok ? (strategyResult.questions || []) : [];
 
     const [factsSettled, digestSettled, spinSettled, scriptSettled] = await Promise.allSettled([
-      generateFacts(generationProspect, confirmed_facts, strategyText),
-      generateDigest(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText),
-      generateSpin(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText, strategyQs),
-      generateScript(generationProspect, confirmed_facts, METHODOLOGY_CONTEXT, strategyText, member)
+      generateFacts(generationProspect, factsForAi, strategyText),
+      generateDigest(generationProspect, factsForAi, METHODOLOGY_CONTEXT, strategyText),
+      generateSpin(generationProspect, factsForAi, METHODOLOGY_CONTEXT, strategyText, strategyQs),
+      generateScript(generationProspect, factsForAi, METHODOLOGY_CONTEXT, strategyText, member)
     ]);
 
     // order kept as before for the rest of this function: facts, strategy, digest, spin, then script
@@ -938,6 +1142,13 @@ exports.handler = async function (event) {
       spinSections = ensureStrategyQuestions({}, strategyQs); // the strategy's own questions still reach the SPIN tab
     }
     spinSections = refileSpin(spinSections); // BUILD 52: a question clearly in the wrong list is moved
+    // BUILD 53: repeated questions are dropped, and a question that names the contact is rewritten to the second person.
+    try {
+      spinSections = dedupeSpin(spinSections);
+      const rw = await rewriteThirdPerson(spinSections, generationProspect);
+      spinSections = rw.sections;
+      if (rw.usage) { try { await logApiUsage({ member_id: member.id, report_id, function_name: 'presales-generate-background', action: 'spin_rewrite', model: rw.model, claudeResponse: { usage: rw.usage } }); } catch (e) { /* cosmetic */ } }
+    } catch (e) { /* the lists stay as written */ }
     const haveSpin = results[3].ok || strategyQs.length > 0;
 
     // Clean-up applied to every written section: no mention of internal rules.
@@ -973,9 +1184,9 @@ exports.handler = async function (event) {
     // Numbers check: business figures in the plan that the facts do not contain.
     const planAll = [detailed, briefText, keyThings, spin].join('\n');
     const prospectText = [generationProspect.company_name, generationProspect.notes, generationProspect.meeting_objective, generationProspect.referred_by].join(' ');
-    const sellerKnown = isNonLmi ? String(member.org_context_research || '') : CALL_GUIDE_LMI;
-    const odd = findUnsupportedNumbers(planAll, confirmed_facts, prospectText, sellerKnown);
-    const oddGrowth = findUnsupportedGrowthWords(planAll, confirmed_facts); // BUILD 52
+    const sellerKnown = (isNonLmi ? String(member.org_context_research || '') : CALL_GUIDE_LMI) + '\n' + String(METHODOLOGY_CONTEXT || ''); // BUILD 53: figures from the sales context (the LMI case figures) are not 'numbers to check'
+    const odd = findUnsupportedNumbers(planAll, factsForAi, prospectText, sellerKnown);
+    const oddGrowth = findUnsupportedGrowthWords(planAll, factsForAi); // BUILD 52
 
     let ponder = clean(allSections.POINTS_TO_PONDER || '');
     // 'nothing further needs flagging' alongside real bullets contradicts itself: drop that line
@@ -1038,3 +1249,5 @@ exports.handler = async function (event) {
     return { statusCode: 200, body: 'done (failed - exception)' };
   }
 };
+
+exports._test = { buildDerivedLines, derivedBlockText, dedupeSpin, contactNameRegex, rewriteThirdPerson, parseYm };
