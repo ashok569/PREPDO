@@ -1,4 +1,5 @@
 // PREPDO — presales-research.js
+// BUILD 15 | 2026-12-19 (ships in the Build 94.6 package): the retry keeps the saved ownership / headcount / contact-role sections and business profile (structured_data.extra_sections) and the division when the facts are rebuilt.
 // BUILD 14 | 2026-11-28 (Build 93.1): keeps the saved 'Check these' list when the facts are rebuilt after a retry.
 // BUILD 13 | 2026-11-28 (ships in the Build 93 package): the retry gives the re-run topics the prospect's country and the seller's own area, like the main run.
 // BUILD 12 | 2026-11-27: keeps the saved filing-check result and the saved specific-question answer (Build 92/92b) when the facts are rebuilt after a retry.
@@ -89,7 +90,7 @@ exports.handler = async function (event) {
     const topicsToRetry = ALL_TOPICS.filter((t) => failedTopics.some((f) => f.key === t.key));
 
     const retriedResults = await Promise.allSettled(
-      topicsToRetry.map((topic) => researchTopicWithRetry(topic, company_name, websites, prospect_name, position, 2, siteInfo, typedNotes, { country: (report.structured_data && report.structured_data.country) || '', sellerArea: sellerAreaFor(member) }))
+      topicsToRetry.map((topic) => researchTopicWithRetry(topic, company_name, websites, prospect_name, position, 2, siteInfo, typedNotes, { country: (report.structured_data && report.structured_data.country) || '', sellerArea: sellerAreaFor(member), division: (report.structured_data && report.structured_data.division) || '' }))
     );
     const retriedSections = retriedResults.map((r) => (r.status === 'fulfilled' ? r.value : { ok: false, error: r.reason?.message || 'Unknown error' }));
 
@@ -105,7 +106,7 @@ exports.handler = async function (event) {
     const retriedByKey = Object.fromEntries(retriedSections.map((r) => [r.key, r]));
     const mergedTopics = existingTopics.map((t) => retriedByKey[t.key] || t);
 
-    const confirmed_facts = compileFacts(mergedTopics, linkedin_paste, siteInfo, siteNote, (report.structured_data && report.structured_data.filing_check) || null, (report.structured_data && report.structured_data.specific_question) || null, (report.structured_data && report.structured_data.consistency_check) || '');
+    const confirmed_facts = compileFacts(mergedTopics, linkedin_paste, siteInfo, siteNote, (report.structured_data && report.structured_data.filing_check) || null, (report.structured_data && report.structured_data.specific_question) || null, (report.structured_data && report.structured_data.consistency_check) || '', (report.structured_data && report.structured_data.extra_sections) || null);
 
     await supaPatch(`reports?id=eq.${report_id}`, {
       confirmed_facts,
