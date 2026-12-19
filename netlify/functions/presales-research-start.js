@@ -1,4 +1,5 @@
 // PREPDO — presales-research-start.js
+// BUILD 94 | 2026-12-19 (ships in the Build 94.6 package): also accepts the optional 'division' (division or business unit of the meeting, typed in the app) and passes it to the research. Nothing else changes.
 // BUILD 93 | 2026-11-28: also accepts the prospect's country (chosen in the app) and passes it on, so the research looks in that
 // country's registry and business press first. Nothing else changes.
 // BUILD 91b | 2026-11-27: also accepts site_text (text the salesperson pasted from the company's website, for the
@@ -63,6 +64,7 @@ exports.handler = async function (event) {
 
   const { session_token, company_name, company_website, linkedin_paste, prospect_name, position, prospect_id } = payload;
   const country = typeof payload.country === 'string' ? payload.country.trim().slice(0, 80) : '';
+  const division = typeof payload.division === 'string' ? payload.division.replace(/\s+/g, ' ').trim().slice(0, 120) : ''; // BUILD 94.6
   const site_text = typeof payload.site_text === 'string' ? payload.site_text.slice(0, 20000) : null;
 
   let member = null;
@@ -137,6 +139,7 @@ exports.handler = async function (event) {
           notes_text,
           site_text,
           country,
+          division,
           session_token
         })
       });
