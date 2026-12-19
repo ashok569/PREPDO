@@ -1,5 +1,15 @@
 // PREPDO — presales-research-background.js
-// CURRENT VERSION: BUILD 94.5 (3 Dec 2026). Newest entry first below.
+// CURRENT VERSION: BUILD 94.6 (19 Dec 2026). Newest entry first below.
+// BUILD 94.6 | 2026-12-19: (1) OWNERSHIP AND HEADCOUNT CHECK: a new step searches specifically for an acquisition, merger, rebrand, delisting or change of parent
+// (a missed takeover was found in a real report) and for every headcount figure with its source and date, shown as a range in the facts (sections 'Ownership change check'
+// and 'Headcount'), plus a check of the named contact's current title and unit. (2) SOURCE QUALITY: filings, annual reports and the company's own site rank above
+// press, and aggregator or profile sites are marked lower confidence and never relied on alone for headcount, ownership or leadership (evidence rule 17).
+// (3) A 13th topic 'Stated Strategy & Latest Results' reads the CEO letter, strategy pages and latest results (with segment figures). (4) When the company website
+// cannot be read, a 'Business profile' is built from public sources instead, and the line 'Add what you know about the company to this box' is no longer printed.
+// (5) RELATIVE DATES: 'N days ago' and similar are turned into calendar dates in code, and the prompts carry today's date. (6) OPTIONAL DIVISION: when the
+// salesperson names a division or business unit, division facts are kept apart from company-wide ones. (7) 'CHECK THESE' now comes from structured output that CODE
+// filters: the same person under two names, rounded figures, different periods and different units are dropped, and every difference, sum and growth percentage is
+// computed in code, never by the AI. (8) The research row now lists the finished topic names (structured_data.progress_labels) for the progress display.
 // BUILD 94.5 | 2026-12-03: FIXES FROM THREE FRESH REPORTS (Metamorphick, Beratung, Physicswallah). (1) EMPTY LABELS: a label line ('Sponsored Initiatives:', 'Publicly Stated
 // Initiatives:') with nothing under it is dropped. (2) ECHOED CHECKLISTS: when a topic found nothing, the AI sometimes lists what it looked for as bullets ('Shareholding structure
 // or percentage ownership...', 'Any competitor overtaking the company'), which then showed as findings. A topic whose bullets all carry no figure, no date, no source, no bracket and no
@@ -149,7 +159,7 @@ const TOPICS_BATCH_1 = [
   {
     key: 'ownership',
     label: 'Ownership, Investors & Funding History',
-    focus: 'who owns this company: promoters or founders, major shareholders and investors, each funding round or stake sale with its date, amount and percentage where published, and any later change (a later round usually supersedes an earlier percentage, so look for the latest figure and say which date it is as of). Also name any parent, holding or group company, and the board directors or observers each investor has nominated. Report only what a source states'
+    focus: 'who owns this company, and whether that has changed: any acquisition, takeover, merger, rebrand or name change, delisting or sale of a controlling stake, with its date. Then promoters or founders, major shareholders and investors, each funding round or stake sale with its date, amount and percentage where published, and any later change (a later round usually supersedes an earlier percentage, so look for the latest figure and say which date it is as of). Also name any parent, holding or group company, and the board directors or observers each investor has nominated. Report only what a source states'
   },
   {
     key: 'registry_financials',
@@ -200,9 +210,14 @@ const TOPICS_BATCH_2 = [
     focus: 'customers, clients (including named corporate clients), partners and distributors this company publicly names, and awards, certifications, rankings or recognition the company has received in the last 2-3 years, each with date and source'
   },
   {
+    key: 'strategy_results',
+    label: 'Stated Strategy & Latest Results',
+    focus: 'the company\'s OWN published statements of its goals and its latest results: read the CEO or chairman letter, the strategy section of the latest annual report, and the latest results presentation or press release. Report (a) the strategic objectives or priorities exactly as the company states them (quote closely, with the document and year), (b) named programmes or initiatives it says it is running (for example quality, key-account, digital or people programmes), (c) the latest quarterly or half-year results with segment figures and margins, and the segment the meeting contact works in if a division is named, and (d) any target the company states that its own latest results fall short of, showing both figures. If the company is private or small and publishes none of this, say so plainly. Every item needs the document or source, and its date'
+  },
+  {
     key: 'catch_all',
     label: 'Anything Else Worth Knowing',
-    focus: 'anything else a salesperson would genuinely want to know before this meeting that the other eleven areas do not cover and that is not a repeat of them: for example customer-facing technical or service teams, critical scarce skills, an unusual business model, pending litigation, regulatory exposure, or a recent crisis. Do NOT repeat any ownership, funding, financial, leadership, customer, workforce or plan fact that the other eleven areas already cover; report only what is new. Say plainly if there is nothing further'
+    focus: 'anything else a salesperson would genuinely want to know before this meeting that the other twelve areas do not cover and that is not a repeat of them: for example customer-facing technical or service teams, critical scarce skills, an unusual business model, pending litigation, regulatory exposure, or a recent crisis. Do NOT repeat any ownership, funding, financial, leadership, customer, workforce, strategy or plan fact that the other twelve areas already cover; report only what is new. Say plainly if there is nothing further'
   }
 ];
 
@@ -251,7 +266,10 @@ const EVIDENCE_RULES = `EVIDENCE RULES (apply to every fact you report):
 13. If an exact figure is not available, leave the item out. Do not write ranges, 'exact figure proprietary', 'behind paywall' or similar filler.
 14. NAMED CUSTOMERS, CLIENTS AND PARTNERS: report one only with a date and a source naming that relationship. A client or partner mentioned with no date and no source is left out.
 15. Report only what belongs to YOUR topic. Do not repeat items that obviously belong to another area (a review belongs to the reviews topic only).
-16. Reply with the headings and bullets only. No sentence about what you are doing or about to search for, no introduction and no closing remarks.`;
+16. Reply with the headings and bullets only. No sentence about what you are doing or about to search for, no introduction and no closing remarks.
+17. SOURCE QUALITY: prefer, in this order, (a) filings, annual reports and the company's results documents, (b) the company's own site and releases, (c) regulators, exchanges and the established business press, (d) trade press. Figures from aggregator and profile sites (Tracxn, Revelio, ZoomInfo, ContactOut, Crunchbase, Glassdoor, LinkedIn estimates, similar sites) are lower confidence: mark them '(aggregator estimate)' and never rely on them alone for headcount, ownership or leadership; if a higher-quality source disagrees, report the higher-quality figure first and the other as '(sources differ)'.
+18. NO RELATIVE DATES: never write '156 days ago', 'last month', 'recently' or 'a few weeks ago'. Write the calendar date, or the month and year. Today's date is given in the request.
+19. DIVISION: if the request names a division or business unit, report facts about that division separately and label them with its name. Never present company-wide or group figures as if they belonged to the division. If the division's own figures are not public, say so plainly.`;
 
 
 function parseWebsites(company_website) {
@@ -328,6 +346,26 @@ function dropNarration(t) {
   return out.join('\n');
 }
 // BUILD 94.2: non-breaking and other unusual spaces become ordinary spaces.
+
+// BUILD 94.6: 'N days/weeks/months/years ago' is meaningless once a report is saved. Turn it into a calendar date, worked out in code.
+const REL_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const REL_WORDS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
+function relativeToDates(text, now) {
+  const base = now instanceof Date ? now : new Date();
+  return String(text || '').replace(/(^|[\s(,;])(?:(?:about|around|roughly|nearly|almost|over|more than)\s+)?(\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(day|week|month|year)s?\s+ago\b/gi, (m, lead, n, unit) => {
+    const num = /^\d+$/.test(n) ? parseInt(n, 10) : REL_WORDS[String(n).toLowerCase()];
+    if (!num) return m;
+    const d = new Date(base.getTime());
+    const u = String(unit).toLowerCase();
+    if (u === 'day') d.setUTCDate(d.getUTCDate() - num);
+    else if (u === 'week') d.setUTCDate(d.getUTCDate() - 7 * num);
+    else if (u === 'month') d.setUTCMonth(d.getUTCMonth() - num);
+    else d.setUTCFullYear(d.getUTCFullYear() - num);
+    const label = (u === 'day' && num <= 60) ? `${d.getUTCDate()} ${REL_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` : `${REL_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    return lead + 'about ' + label;
+  });
+}
+function todayIso() { return new Date().toISOString().slice(0, 10); }
 function fixSpaces(t) { return String(t || '').replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000]/g, ' '); }
 // BUILD 94.2: keep only the bullet lines (and their wrapped continuation lines) of the consistency list.
 function onlyBullets(t) {
@@ -405,6 +443,7 @@ function cleanTopicText(t) {
   out = dropNarration(joined.join('\n')); // BUILD 94.4: second pass, now that split bullets are whole
   out = out.split('\n').map(stripInterpretation).join('\n').replace(/[ \t]+([,;.])/g, '$1');
   out = dropEmptyLabels(out); // BUILD 94.5
+  out = relativeToDates(out); // BUILD 94.6
   return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 // 'confirmed' | 'nothing' | 'unverified' | 'failed'
@@ -757,6 +796,7 @@ async function researchTopicWithRetry(topic, company_name, websites, prospect_na
   const contactBlock = prospect_name
     ? `\nMeeting contact: ${prospect_name}${position ? `, ${position}` : ''}`
     : '';
+  const divisionBlock = ctx && ctx.division ? `\nDivision or business unit of the meeting: ${ctx.division}. Report company-wide facts as company-wide, and facts about this division separately, labelled with its name. If the division's own figures are not public, say so plainly; do not present group figures as the division's.` : '';
 
   // BUILD 91: 2 searches per topic (was 1 in total), so one unlucky search no longer ends a topic.
   const searchBudget = Math.min(Math.max(websites.length, 1) + 2, 4); // BUILD 93: 3 for one site (own statements, then independent source)
@@ -784,7 +824,7 @@ Return 3-6 short bulleted markdown facts, only about this specific topic. If sea
 ${EVIDENCE_RULES}`,
         messages: [{
           role: 'user',
-          content: `Company: ${company_name}\n${websiteBlock}${contactBlock}${siteBlock}${typedBlock}\n\nFind information specifically about: ${focusText}${countryBlock}`
+          content: `Company: ${company_name}\n${websiteBlock}${contactBlock}${divisionBlock}\nToday's date: ${todayIso()}${siteBlock}${typedBlock}\n\nFind information specifically about: ${focusText}${countryBlock}`
         }],
         tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: searchBudget }],
         max_tokens: 1000
@@ -807,27 +847,162 @@ ${EVIDENCE_RULES}`,
   return { key: topic.key, label: topic.label, ok: false, error: lastErr?.message || 'Unknown error' };
 }
 
-// ---------- BUILD 93.1: consistency check over the finished facts ----------
-// Returns { text, usage, model } where text is '' when nothing doubtful was found. Never throws. Never changes the facts.
+// ---------- BUILD 94.6: ownership/headcount check, business profile fallback, code-checked consistency list ----------
+async function with429Retry(fn, maxRetries = 2) {
+  let lastErr = null;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try { return await fn(); } catch (err) {
+      lastErr = err;
+      if (is429Error(err) && attempt < maxRetries) { await sleep(2000 * Math.pow(2, attempt)); continue; }
+      break;
+    }
+  }
+  throw lastErr || new Error('Unknown error');
+}
+
+// Splits 'MARKER:' blocks. Returns { OWNERSHIP_CHANGE, HEADCOUNT, CONTACT_ROLE } (each possibly '').
+function parseIdentityBlocks(text) {
+  const out = { OWNERSHIP_CHANGE: '', HEADCOUNT: '', CONTACT_ROLE: '' };
+  const re = /^\s*(OWNERSHIP_CHANGE|HEADCOUNT|CONTACT_ROLE)\s*:\s*$/gim;
+  const marks = []; let m;
+  const src = String(text || '');
+  while ((m = re.exec(src)) !== null) marks.push({ key: m[1].toUpperCase(), at: m.index, after: m.index + m[0].length });
+  marks.forEach((mk, i) => { out[mk.key] = src.slice(mk.after, i + 1 < marks.length ? marks[i + 1].at : src.length).trim(); });
+  return out;
+}
+
+// One focused search for the two things a missed takeover and a wrong headcount showed we must always check, plus the contact's title.
+async function researchIdentityCheck(company_name, websites, prospect_name, position, division, siteInfo, ctx) {
+  const websiteBlock = websites && websites.length ? websites.map((w, i) => `Website ${i + 1}: ${w}`).join('\n') : 'Website: (not provided)';
+  const siteBlock = siteInfo && siteInfo.profile ? `\n\nVERIFIED FROM THE COMPANY'S OWN WEBSITE (identity anchor):\n${siteInfo.profile.slice(0, 1800)}` : '';
+  const hasContact = !!String(prospect_name || '').trim();
+  const today = todayIso();
+  return with429Retry(async () => {
+    const res = await callClaude({
+      model: 'claude-haiku-4-5-20251001',
+      system: `You do ONE focused check on a company for a salesperson, using web search. Today's date is ${today}. Search under every name the company is known by. Only report what is about THIS company (match name, brand, website, registration number or address).
+
+Reply in EXACTLY this format and nothing else:
+
+OWNERSHIP_CHANGE:
+- Bullets (each with its date and source) for any acquisition, takeover, merger, demerger, rebrand or name change, delisting, sale of a controlling stake, or change of parent or holding company involving this company in roughly the last five years, and who the current owner or parent is, as of which date. If after searching you find none, write ONLY this one bullet: - No acquisition, merger, rebrand, delisting or change of parent found in public sources (searched ${today}).
+
+HEADCOUNT:
+- One bullet for EVERY headcount figure you find (employees or staff), each with its source and the date it is as of, for example: 3,000 employees (company website, Aug 2026). List the better sources first (filings, annual report, results documents, the company's own site, then press); mark aggregator or profile-site figures (LinkedIn estimate, Tracxn, Revelio, ZoomInfo, Glassdoor and similar) '(aggregator estimate)'. If two figures differ, add '(sources differ)' to both. Finish with one bullet that starts 'Working range:' giving the low and the high figure you found and the best-supported figure with its source and date. If you find no headcount, write ONLY: - No headcount found in public sources.
+${hasContact ? `
+CONTACT_ROLE:
+- The current job title and business unit that public sources show for ${prospect_name}, with source and date. The salesperson entered the title '${position || '(none)'}'${division ? ` and the division '${division}'` : ''}. If what public sources show differs from what was entered, write: Entered: ... / Public sources show: ... (source, date). If you cannot identify this person with confidence, write ONLY: - Could not confirm this person's current role in public sources.` : ''}
+
+${EVIDENCE_RULES}`,
+      messages: [{ role: 'user', content: `Company: ${company_name}\n${websiteBlock}${hasContact ? `\nMeeting contact: ${prospect_name}${position ? ', ' + position : ''}` : ''}${division ? `\nDivision or business unit of the meeting: ${division}` : ''}${siteBlock}${countrySourceBlock(ctx && ctx.country)}` }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 4 }],
+      max_tokens: 1200
+    });
+    const blocks = parseIdentityBlocks(extractText(res));
+    const tidy = (t) => onlyBullets(cleanTopicText(t));
+    return { ok: true, ownership: tidy(blocks.OWNERSHIP_CHANGE), headcount: tidy(blocks.HEADCOUNT), role: hasContact ? tidy(blocks.CONTACT_ROLE) : '', model: res.model, usage: res.usage };
+  });
+}
+
+// Used only when the company's own website could not be read: what the company sells and its scale, from public sources.
+async function researchBusinessProfile(company_name, websites, division, ctx) {
+  const websiteBlock = websites && websites.length ? websites.map((w, i) => `Website ${i + 1}: ${w}`).join('\n') : 'Website: (not provided)';
+  return with429Retry(async () => {
+    const res = await callClaude({
+      model: 'claude-haiku-4-5-20251001',
+      system: `You write a SHORT factual business profile of one company for a salesperson, using web search, because the company's own website could not be read directly. Use the company's other public pages that search can reach, its annual report or results documents, regulator or exchange filings and the established business press. Report: what it sells or does (products, services, main segments), where it operates (headquarters, main sites, countries), its scale (revenue and profit for the latest year given, number of plants or offices, headcount only if a source gives one), and its group or parent if any. ${division ? `Report the division '${division}' separately and label it; if its own figures are not public say so plainly. ` : ''}Return 3 to 7 short bullets. Today's date is ${todayIso()}. If you cannot confirm anything about THIS company, reply with ONLY: Nothing specific found on this topic.
+
+${EVIDENCE_RULES}`,
+      messages: [{ role: 'user', content: `Company: ${company_name}\n${websiteBlock}${countrySourceBlock(ctx && ctx.country)}` }],
+      tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }],
+      max_tokens: 900
+    });
+    const text = cleanTopicText(extractText(res));
+    const found = !!text && !NOTHING_RE.test(text) && !UNVERIFIED_RE.test(text) && !ASKING_RE.test(text) && text.length > 40;
+    return { ok: true, found, text: found ? text : '', model: res.model, usage: res.usage };
+  });
+}
+
+// ---------- the 'Check these' list: the AI only LISTS candidate differences as data; code decides, and code does every sum ----------
+function parseJsonArray(text) {
+  const t = String(text || '');
+  const a = t.indexOf('['); const b = t.lastIndexOf(']');
+  if (a < 0 || b <= a) return [];
+  try { const v = JSON.parse(t.slice(a, b + 1)); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function numOrNull(v) { const n = typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return Number.isFinite(n) ? n : null; }
+function fmtNum(n) { return Math.abs(n) >= 1000 ? Math.round(n).toLocaleString('en-US') : (Math.round(n * 100) / 100).toString(); }
+function pctText(p) { return (Math.round(p * 10) / 10).toString() + '%'; }
+function cleanOneLine(x, max) { return String(x == null ? '' : x).replace(/\s+/g, ' ').replace(/[*_`#]/g, '').trim().slice(0, max || 240); }
+
+// items: parsed JSON array. Returns an array of plain-text bullet strings (max 6). Every figure shown here was worked out here.
+function filterConsistencyItems(items) {
+  const out = [];
+  for (const it of (Array.isArray(items) ? items : [])) {
+    if (!it || typeof it !== 'object') continue;
+    const kind = String(it.kind || '').toLowerCase();
+    const thing = cleanOneLine(it.thing, 80) || 'a figure';
+    if (it.same_thing === false || it.same_period === false || it.same_unit === false) continue; // aliases, different years, different units: not conflicts
+    if (kind === 'number') {
+      const a = it.a || {}; const b = it.b || {};
+      const an = numOrNull(a.num); const bn = numOrNull(b.num);
+      if (an == null || bn == null) continue;
+      const hi = Math.max(Math.abs(an), Math.abs(bn));
+      if (!hi) continue;
+      const diff = Math.abs(an - bn) / hi * 100;
+      if (diff < 3) continue; // rounding or an approximation of the same figure
+      out.push(`${thing}: ${cleanOneLine(a.value || fmtNum(an), 40)} (${cleanOneLine(a.where, 80)}) against ${cleanOneLine(b.value || fmtNum(bn), 40)} (${cleanOneLine(b.where, 80)}). They differ by ${pctText(diff)} of the larger figure (calculated).`);
+    } else if (kind === 'sum') {
+      const st = numOrNull(it.stated && it.stated.num);
+      const parts = (Array.isArray(it.parts) ? it.parts : []).map((x) => numOrNull(x && x.num)).filter((x) => x != null);
+      if (st == null || parts.length < 2) continue;
+      const sum = parts.reduce((x, y) => x + y, 0);
+      if (!st || Math.abs(sum - st) / Math.abs(st) <= 0.02) continue;
+      out.push(`${thing}: stated as ${cleanOneLine((it.stated && it.stated.value) || fmtNum(st), 40)} (${cleanOneLine(it.stated && it.stated.where, 80)}), but the parts listed add up to ${fmtNum(sum)} (calculated: ${parts.map(fmtNum).join(' + ')}).`);
+    } else if (kind === 'growth') {
+      const f = numOrNull(it.from && it.from.num); const t = numOrNull(it.to && it.to.num); const sp = numOrNull(it.stated_pct);
+      if (f == null || t == null || sp == null || !f) continue;
+      const actual = (t - f) / Math.abs(f) * 100;
+      if (Math.abs(actual - sp) <= 1.0) continue;
+      out.push(`${thing}: the text states growth of ${pctText(sp)}, but ${fmtNum(f)} to ${fmtNum(t)} is ${pctText(actual)} (calculated).`);
+    } else if (kind === 'text') {
+      const note = cleanOneLine(it.note, 320);
+      if (note.length < 20) continue;
+      out.push(note);
+    }
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+// Returns { text, usage, model }; text is '' when nothing doubtful survives. Never throws. Never changes the facts.
 async function checkConsistency(factsText) {
   try {
     const body = String(factsText || '').slice(0, 16000);
     if (body.length < 400) return { text: '' };
     const res = await callClaude({
       model: 'claude-haiku-4-5-20251001',
-      system: `You proof-read a set of research facts about ONE company and list possible inconsistencies. Use ONLY what the text says; add no outside knowledge and no new facts. Flag an item ONLY when two explicit, different values for the same thing both appear in the text. Look for: (a) the same item given with different values in different places (revenue, stake percentage, capital, headcount, dates, number of rooms or hotels, targets); (b) a stated total that does not match the amounts listed (add up the amounts the text lists and say the sum you got); (c) a person or firm described in conflicting roles or founder lists; (d) two different targets or forecasts for the same thing (for example 12,000 rooms and 25,000 rooms); (e) a statement that the latest filed accounts or balance sheet are for one year, beside financial figures quoted for a LATER year (say that the source of the later figures is not stated); (f) a headcount that does not match the team counts the text lists (add up the listed counts and say the sum you got). When one value is dated earlier than the other, say which is older and that the newer normally replaces it; do not call that a contradiction unless the text calls both current. Never compare a figure about one person with a figure about another person or about a group (for example one founder's years of experience against the experience stated for the other founders). Do NOT flag something merely because it is unusual, and do not flag a difference the text already explains. Figures for DIFFERENT financial years or periods are not an inconsistency, a revenue range for one year beside a different range for another year is not one, and a length of time (tenure, age of the company) stated 'as of' two different dates is not one: flag only two different values for the SAME year, period or date. DO flag a figure that is a profit in one place and a loss in another for the same period. Write plain text only, with no bold or italics. Reply with at most 6 short bullets, each starting "- " and naming both values and where each appears, and nothing else: no introduction, no closing remark, no sentence after the last bullet. If you find nothing doubtful, reply with only: NONE`,
+      system: `You proof-read a set of research facts about ONE company and list possible conflicts AS DATA. Use ONLY what the text says. Add no outside knowledge and no new facts. Do not do arithmetic: copy the numbers exactly as written, and a program will do every calculation.
+
+Reply with ONLY a JSON array (no other text). Each element is one of:
+{"kind":"number","thing":"headcount","a":{"value":"18,904","num":18904,"where":"source and date as written"},"b":{"value":"20,000","num":20000,"where":"..."},"same_thing":true,"same_period":true,"same_unit":true}
+{"kind":"sum","thing":"...","stated":{"value":"...","num":0,"where":"..."},"parts":[{"value":"...","num":0}]}
+{"kind":"growth","thing":"...","from":{"num":0,"date":"..."},"to":{"num":0,"date":"..."},"stated_pct":0}
+{"kind":"text","note":"one plain sentence naming both values and where each appears"}
+
+Use "number" only when two explicit, different values for the same thing both appear (revenue, a stake percentage, capital, headcount, number of sites, a target). Set same_thing false when the two lines are about different people, entities, products or a person under two names (for example the same person written with two surnames). Set same_period false when they are for different years, quarters or 'as of' dates. Set same_unit false when the units differ (crore against lakh, a range against a point). Use "sum" when a stated total does not match amounts the text lists. Use "growth" when the text states a percentage growth and gives both underlying figures. Use "text" only for: a person or firm in conflicting roles or founder lists; two different targets for the same thing; or a statement that the latest filed accounts are for one year beside figures quoted for a LATER year whose source is not stated. Do NOT list: rounded versions of one figure (3,899.54 and 3,900), a figure and its approximation, an earlier value that a later dated value normally replaces (unless the text calls both current), figures for different years, tenure or age stated as of different dates, or anything the text already explains. At most 6 elements. If nothing is doubtful reply with exactly: []`,
       messages: [{ role: 'user', content: body }],
-      max_tokens: 600
+      max_tokens: 1400
     });
-    const t = onlyBullets(fixSpaces(String(extractText(res) || '').trim()));
-    if (!t || /^none\b/i.test(t) || !/^\s*[-•*]/m.test(t)) return { text: '', usage: res.usage, model: res.model };
-    return { text: t, usage: res.usage, model: res.model };
+    const lines = filterConsistencyItems(parseJsonArray(extractText(res)));
+    if (!lines.length) return { text: '', usage: res.usage, model: res.model };
+    return { text: lines.map((l) => '- ' + l).join('\n'), usage: res.usage, model: res.model };
   } catch (e) {
     return { text: '' };
   }
 }
 
-function compileFacts(sections, linkedin_paste, siteInfo = null, siteNote = '', filing = null, specific = null, consistency = '') {
+function compileFacts(sections, linkedin_paste, siteInfo = null, siteNote = '', filing = null, specific = null, consistency = '', extras = null) {
   const succeeded = sections.filter((s) => s.ok);
   const failed = sections.filter((s) => !s.ok);
 
@@ -845,7 +1020,22 @@ function compileFacts(sections, linkedin_paste, siteInfo = null, siteNote = '', 
   if (siteInfo && siteInfo.profile) {
     confirmed_facts = `### From the company's own website (read directly)\n${siteInfo.profile}\n\nPages read: ${siteInfo.pages.slice(0, 4).join(', ')}\n\n` + confirmed_facts;
   } else if (siteNote) {
-    confirmed_facts = `### Company website\n${siteNote} Add what you know about the company to this box.\n\n` + confirmed_facts;
+    // BUILD 94.6: no instruction line inside the report; say plainly what happened and where the profile comes from.
+    const prof = extras && extras.profile ? `### Business profile (from public sources; the company website could not be read)\n${extras.profile}\n\n` : `### Company website\nThe company website could not be read automatically, and no business profile could be built from other public sources.\n\n`;
+    confirmed_facts = prof + confirmed_facts;
+  }
+  // BUILD 94.6: the ownership-change and headcount checks and the contact's role check always show, right after the website section.
+  if (extras && (extras.ownership || extras.headcount || extras.role)) {
+    const blk = [];
+    if (extras.ownership) blk.push(`### Ownership change check\n${extras.ownership}`);
+    if (extras.headcount) blk.push(`### Headcount (range, with sources and dates)\n${extras.headcount}`);
+    if (extras.role) blk.push(`### Contact's role check\n${extras.role}`);
+    const marker2 = /^(?:### From the company's own website[\s\S]*?|### Business profile[\s\S]*?|### Company website[\s\S]*?)\n\n(?=### )/;
+    const text2 = blk.join('\n\n') + '\n\n';
+    if (marker2.test(confirmed_facts)) confirmed_facts = confirmed_facts.replace(marker2, (mm) => mm + text2);
+    else confirmed_facts = text2 + confirmed_facts;
+  } else if (extras && extras.checkFailed) {
+    confirmed_facts = `### Ownership change and headcount\nThese two checks could not be completed this time. Check by hand whether the company has been acquired, merged or renamed, and what its current headcount is.\n\n` + confirmed_facts;
   }
 
   // BUILD 92b: the salesperson's own question goes straight after the website section (before the 12 topics).
@@ -889,6 +1079,7 @@ exports.handler = async function (event) {
   }
 
   const { report_id, company_name, company_website, linkedin_paste, prospect_name, position, session_token, notes_text, site_text, wildcard_query, country } = payload;
+  const division = typeof payload.division === 'string' ? payload.division.replace(/\s+/g, ' ').trim().slice(0, 120) : ''; // BUILD 94.6
 
   if (!report_id || !company_name) {
     return { statusCode: 400, body: 'report_id and company_name are required.' };
@@ -921,7 +1112,7 @@ exports.handler = async function (event) {
       try { await logApiUsage({ member_id: member.id, report_id, function_name: 'presales-research-background', action: 'site_profile', model: siteModel, claudeResponse: { usage: siteUsage } }); } catch (e) { /* cosmetic */ }
     }
     const typedNotes = notes_text ? String(notes_text) : '';
-    const ctx = { country: country ? String(country).slice(0, 80) : '', sellerArea: sellerAreaFor(member) };
+    const ctx = { country: country ? String(country).slice(0, 80) : '', sellerArea: sellerAreaFor(member), division };
 
     // Batch 1 first, fully, before batch 2 starts — this is what the
     // frontend's "digging deeper" transition is actually watching for
@@ -930,13 +1121,19 @@ exports.handler = async function (event) {
     // row so the screen can show "7 of 12 done" and a bar. Never allowed to break the research.
     let doneCount = 0;
     const totalTopics = TOPICS_BATCH_1.length + TOPICS_BATCH_2.length;
+    const progressLabels = []; // BUILD 94.6: names of the finished topics, shown on the waiting screen
+    let batch1Saved = null;    // once batch 1 is saved, every later progress write must carry it along (the write replaces the whole column)
     const runTopic = async (topic) => {
       const res = (topic.key === 'named_contact' && !String(prospect_name || '').trim())
         ? { key: topic.key, label: topic.label, ok: true, text: 'Nothing specific found on this topic.' } // BUILD 93.1: no contact named, so nothing to research
         : await researchTopicWithRetry(topic, company_name, websites, prospect_name, position, 2, siteInfo, typedNotes, ctx);
       doneCount += 1;
       const mine = doneCount;
-      try { await supaPatch(`reports?id=eq.${report_id}`, { progress_done: mine, progress_total: totalTopics }); } catch (e) { /* progress is cosmetic */ }
+      progressLabels.push(topic.label);
+      try {
+        const sd = batch1Saved ? Object.assign({}, batch1Saved, { progress_labels: progressLabels.slice() }) : { progress_labels: progressLabels.slice() };
+        await supaPatch(`reports?id=eq.${report_id}`, { progress_done: mine, progress_total: totalTopics, structured_data: sd });
+      } catch (e) { /* progress is cosmetic */ }
       return res;
     };
     try { await supaPatch(`reports?id=eq.${report_id}`, { progress_done: 0, progress_total: totalTopics }); } catch (e) { /* cosmetic */ }
@@ -948,9 +1145,17 @@ exports.handler = async function (event) {
     // Persist batch 1 immediately — if batch 2 somehow never
     // completes (a genuine crash, not just a slow topic), batch 1's
     // real results aren't silently lost.
+    batch1Saved = { research_topics: batch1Sections, batches_complete: 1, country: ctx.country || null };
     await supaPatch(`reports?id=eq.${report_id}`, {
-      structured_data: { research_topics: batch1Sections, batches_complete: 1, country: ctx.country || null }
+      structured_data: Object.assign({}, batch1Saved, { progress_labels: progressLabels.slice() })
     });
+
+    // BUILD 94.6: the ownership/headcount/role check, and (only when the website could not be read) a business profile, run alongside batch 2.
+    const siteWasReadEarly = !!(siteInfo && siteInfo.pages && siteInfo.pages.length > 0);
+    const extrasPromise = Promise.allSettled([
+      researchIdentityCheck(company_name, websites, prospect_name, position, division, siteInfo, ctx),
+      siteWasReadEarly ? Promise.resolve(null) : researchBusinessProfile(company_name, websites, division, ctx)
+    ]);
 
     const batch2Results = await Promise.allSettled(
       TOPICS_BATCH_2.map((topic) => runTopic(topic))
@@ -1052,7 +1257,23 @@ exports.handler = async function (event) {
       }
     } catch (e) { specific = null; }
 
-    let confirmed_facts = compileFacts(finalSections, linkedin_paste, siteInfo, siteNote, filing, specific);
+    // BUILD 94.6: collect the parallel checks.
+    let extras = null;
+    try {
+      const [idSettled, profSettled] = await extrasPromise;
+      const idv = idSettled && idSettled.status === 'fulfilled' ? idSettled.value : null;
+      const pfv = profSettled && profSettled.status === 'fulfilled' ? profSettled.value : null;
+      extras = {
+        ownership: idv ? idv.ownership : '', headcount: idv ? idv.headcount : '', role: idv ? idv.role : '',
+        profile: pfv && pfv.found ? pfv.text : '',
+        checkFailed: !idv || (!idv.ownership && !idv.headcount)
+      };
+      for (const [nm, v] of [['identity_check', idv], ['business_profile', pfv]]) {
+        if (v && v.usage) { try { await logApiUsage({ member_id: member.id, report_id, function_name: 'presales-research-background', action: nm, model: v.model, claudeResponse: { usage: v.usage } }); } catch (e) { /* cosmetic */ } }
+      }
+    } catch (e) { extras = { ownership: '', headcount: '', role: '', profile: '', checkFailed: true }; }
+
+    let confirmed_facts = compileFacts(finalSections, linkedin_paste, siteInfo, siteNote, filing, specific, '', extras);
     // BUILD 93.1: one small consistency check over the finished facts; it only adds a 'Check these' list.
     let consistencyText = '';
     try {
@@ -1061,13 +1282,13 @@ exports.handler = async function (event) {
       if (cc.usage) {
         try { await logApiUsage({ member_id: member.id, report_id, function_name: 'presales-research-background', action: 'consistency_check', model: cc.model, claudeResponse: { usage: cc.usage } }); } catch (e) { /* cosmetic */ }
       }
-      if (consistencyText) confirmed_facts = compileFacts(finalSections, linkedin_paste, siteInfo, siteNote, filing, specific, consistencyText);
+      if (consistencyText) confirmed_facts = compileFacts(finalSections, linkedin_paste, siteInfo, siteNote, filing, specific, consistencyText, extras);
     } catch (e) { consistencyText = ''; }
 
     await supaPatch(`reports?id=eq.${report_id}`, {
       status: 'complete',
       confirmed_facts,
-      structured_data: { research_topics: finalSections, batches_complete: 2, country: ctx.country || null, site_profile: siteInfo ? { profile: siteInfo.profile, cins: siteInfo.cins, pages: siteInfo.pages } : null, site_note: siteNote || null, consistency_check: consistencyText || null, specific_question: specific ? { query: specific.query, ok: specific.ok, found: specific.found, text: specific.text } : null, filing_check: filing ? { outcome: filing.outcome, line: filing.line, source: filing.source, checked_at: filing.checked_at } : null }
+      structured_data: { research_topics: finalSections, batches_complete: 2, country: ctx.country || null, division: division || null, extra_sections: extras ? { ownership: extras.ownership, headcount: extras.headcount, role: extras.role, profile: extras.profile, checkFailed: !!extras.checkFailed } : null, progress_labels: progressLabels.slice(), site_profile: siteInfo ? { profile: siteInfo.profile, cins: siteInfo.cins, pages: siteInfo.pages } : null, site_note: siteNote || null, consistency_check: consistencyText || null, specific_question: specific ? { query: specific.query, ok: specific.ok, found: specific.found, text: specific.text } : null, filing_check: filing ? { outcome: filing.outcome, line: filing.line, source: filing.source, checked_at: filing.checked_at } : null }
     });
 
     return { statusCode: 200, body: 'done' };
@@ -1098,3 +1319,9 @@ exports.checkConsistency = checkConsistency;
 exports.cleanTopicText = cleanTopicText;
 exports.dropNarration = dropNarration;
 exports.onlyBullets = onlyBullets;
+exports.relativeToDates = relativeToDates;
+exports.filterConsistencyItems = filterConsistencyItems;
+exports.parseJsonArray = parseJsonArray;
+exports.parseIdentityBlocks = parseIdentityBlocks;
+exports.researchIdentityCheck = researchIdentityCheck;
+exports.researchBusinessProfile = researchBusinessProfile;
