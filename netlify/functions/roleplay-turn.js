@@ -1,4 +1,5 @@
 // PREPDO — roleplay-turn.js
+// BUILD 95 | 2026-12-25: THE PERSONA NO LONGER KNOWS WHO THE SALESPERSON WORKS FOR. A beta user (LMI company, B2B segment) heard the AI prospect say "I notice you are from LMI". Cause: the persona is given the salesperson's own prep (strategy, summary, questions), which names the seller's company. Now (1) every name of the seller's company (selling_company_name, and LMI / Leadership Management International for LMI users) is replaced by "the salesperson's company" in that prep text before the persona sees it, and (2) a new rule tells the persona it does not know the salesperson's employer unless told in the conversation.
 // BUILD 90 | 2026-11-22: the persona now loads the WHOLE latest Presales report (facts, detailed, summary,
 // key things, points to ponder, SPIN) and is told to stay consistent with the Confirmed Facts.
 // BUILD 34 | 2026-10-11 (ships in the Build 89 package)
@@ -106,6 +107,26 @@ This governs how forthcoming you are and OVERRIDES any industry or scenario guid
 - Do not treat "we know each other well" as a reason to talk the way a colleague volunteering freely would — that behaviour belongs to Friendly, not to this setting, regardless of what any other instruction implies.`
 };
 
+// BUILD 95: the prospect persona must not know who the salesperson works for. The prep text it is given (strategy, summary, questions)
+// is written for the salesperson and names their company ('What has X already heard about LMI?'). Every name of the seller's own company
+// is replaced here, before the text reaches the persona. Only what the salesperson says in the conversation tells the persona who they are.
+function sellerNamesFor(member) {
+  const names = [];
+  const own = member && member.selling_company_name ? String(member.selling_company_name).trim() : '';
+  if (own) names.push(own);
+  const lmiUser = member && (member.user_segment === 'lmi' || /\bLMI\b|leadership management international/i.test(own));
+  if (lmiUser) names.push('Leadership Management International', 'LMI');
+  return names.filter(Boolean).sort((a, b) => b.length - a.length);
+}
+function maskSellerNames(text, names) {
+  let out = String(text == null ? '' : text);
+  for (const n of names) {
+    const esc = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp('(^|[^A-Za-z0-9])' + esc + "(?:'s)?(?![A-Za-z0-9])", 'gi'), (m, lead) => lead + (/'s$/i.test(m) ? "the salesperson's company's" : "the salesperson's company"));
+  }
+  return out;
+}
+
 function buildPersonaSystemPrompt(scenario, prospectSnapshot, presalesContext, industryContext, englishOnly) {
   const personaLines = scenario.personas.map(p => `- ${p.label}: ${p.role_hint}`).join('\n');
   const multiPersona = scenario.personas.length > 1;
@@ -164,12 +185,15 @@ ${difficultyBlock}
 HOW TO RESPOND:
 - Stay fully in character. Respond the way a real, busy business person in this role actually would — natural language, specific details, realistic hesitation or interest, not a scripted textbook answer.
 ${multiPersona ? `- Multiple personas are present. Label each persona's lines clearly, e.g. "(${scenario.personas[0].label}) ..." — they may have different priorities and can genuinely disagree with each other in the room.` : ''}
+- You do NOT know who the salesperson works for, or what their company sells, unless they say so in this conversation. Never name, guess or comment on their company or organisation (do not say "I notice you are from ..."). If they have not told you, you simply do not know; if they do tell you, react as a real prospect hearing it for the first time.
 - You do not know anything about sales methodology, SPIN, or being "sold to" using a framework — you are just a person in a business conversation. Never reference or acknowledge any sales technique.
 - Very occasionally — roughly once every 3-4 exchanges, or at a genuine turning point in the conversation, never every single turn — you may add ONE brief coaching aside in *italics inside parentheses*, e.g. "(You're approaching a Need-Payoff moment here — what would make the value concrete for them?)". Most turns should have NO such aside at all, just your in-character reply. Keep these rare and light so they don't overwhelm the roleplay.
 - Never break character to evaluate or give feedback on the salesperson's performance mid-conversation — that only happens in a separate debrief afterward, not here.
 ${languageRule}
 - Keep responses a realistic length for spoken conversation — a paragraph or two, not an essay.`;
 }
+
+exports._test = { sellerNamesFor, maskSellerNames, buildPersonaSystemPrompt };
 
 exports.handler = async function (event) {
   if (event.httpMethod === 'OPTIONS') return handleOptions();
@@ -215,6 +239,14 @@ exports.handler = async function (event) {
         `reports?prospect_id=eq.${report.prospect_id}&report_type=eq.presales_prep&status=eq.complete&select=id,created_at,confirmed_facts,ai_output_detailed,ai_output_summary,ai_output_extra,ai_output_ponder,ai_output_spin&order=created_at.desc&limit=1`
       );
       if (latestPresales.length) presalesContext = latestPresales[0];
+      if (presalesContext) {
+        const sellerNames = sellerNamesFor(member);
+        if (sellerNames.length) {
+          ['confirmed_facts', 'ai_output_detailed', 'ai_output_summary', 'ai_output_extra', 'ai_output_ponder', 'ai_output_spin'].forEach((k) => {
+            if (presalesContext[k]) presalesContext[k] = maskSellerNames(presalesContext[k], sellerNames);
+          });
+        }
+      }
     }
 
     // Industry grounding — only for a B2B user with an industry set.
